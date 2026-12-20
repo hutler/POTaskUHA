@@ -31,6 +31,16 @@ jobs:
       - id: package
         run: node scripts/package.mjs --binary target/release/${{ runner.os == 'Windows' && 'potask.exe' || 'potask' }} --out target/candidate
       - run: node scripts/check-rc.mjs
+      - name: Check packaged Windows service
+        if: runner.os == 'Windows'
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: node tests/service-ci.mjs target/candidate/extracted/potask.exe
+      - name: Check packaged systemd service
+        if: runner.os == 'Linux'
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: sudo --preserve-env=GITHUB_ACTIONS,RUNNER_ENVIRONMENT "$(command -v node)" tests/service-ci.mjs target/candidate/extracted/potask
       - name: A10 warm-up and measurement
         if: "!cancelled() && steps.package.outcome == 'success'"
         run: node tests/load/run.mjs --full --binary target/candidate/extracted/${{ runner.os == 'Windows' && 'potask.exe' || 'potask' }} --out target/ci/load.json

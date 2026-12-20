@@ -21,7 +21,15 @@ assert(lstatSync(src).isFile())
 const account = windows ? 'NT SERVICE\\POTaskUHA' : 'potask'
 const system = windows ? join(process.env.SystemRoot, 'System32') : '/usr/bin'
 const unit = '/etc/systemd/system/potask.service'
-const base = realpathSync(windows ? process.env.ProgramData : '/opt')
+// /opt can be writable by the hosted runner. Never relax the server's parent
+// directory checks or chmod a shared location to make a service test pass.
+const base = realpathSync(windows ? process.env.ProgramData : '/var/lib')
+if (!windows) {
+  for (const dir of ['/', '/var', '/var/lib']) {
+    const meta = lstatSync(dir)
+    assert(meta.isDirectory() && meta.uid === 0 && (meta.mode & 0o022) === 0, 'Unsafe system directory ' + dir)
+  }
+}
 const sha = (p) => createHash('sha256').update(readFileSync(p)).digest('hex')
 const exec = (command, args, allowed = [0], input) => {
   const r = spawnSync(command, args, { windowsHide: true, encoding: 'utf8', timeout: 60000, input })
@@ -117,6 +125,11 @@ try {
     chmodSync(binary, 0o755)
     exec('/usr/sbin/useradd', ['--system', '--user-group', '--no-create-home', '--shell', '/usr/sbin/nologin', 'potask'])
     accountCreated = true
+    // Exercise the refusal before using an administrator-owned directory.
+    chmodSync(tmp, 0o775)
+    assert.equal(deploy('plan', { service: true }, 5).code, 'service_unavailable')
+    assert(!existsSync(root))
+    chmodSync(tmp, 0o755)
   }
   const { status, plan, sha256 } = deploy('plan', { service: true })
   assert.equal(status, 'planned')

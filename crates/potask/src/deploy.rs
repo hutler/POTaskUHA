@@ -851,10 +851,15 @@ mod platform {
         let binary = path_text(&c.binary)?;
         let data = path_text(&c.root)?;
         for path in [binary, data] {
+            // Compare components relative to the filesystem root. Adjacent
+            // literals in ELF .rodata must not look like a user's home path.
+            let relative = Path::new(path)
+                .strip_prefix("/")
+                .map_err(|_| service_error())?;
             if path.contains(['"', '%', '$', '\\'])
-                || ["/tmp", "/var/tmp", "/root", "/home", "/run/user"]
+                || ["tmp", "var/tmp", "root", "home", "run/user"]
                     .iter()
-                    .any(|base| Path::new(path).starts_with(base))
+                    .any(|base| relative.starts_with(base))
             {
                 return Err(service_error());
             }
