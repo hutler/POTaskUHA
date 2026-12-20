@@ -5,6 +5,7 @@ mod http;
 mod local;
 mod maintenance;
 mod mcp;
+mod update;
 use clap::Parser;
 use potask_ops::{Fault, envelope, operation};
 use serde_json::{Value, json};
@@ -63,6 +64,14 @@ async fn run(args: Args, request_id: &str) -> Result<Value> {
         args.command.clone()
     };
     match name.as_str() {
+        "update.plan" | "update.apply" | "update.recover" => {
+            if args.token_file.is_some() || args.project.is_some() || args.task.is_some() {
+                return Err(Fault::input(
+                    "Для обновления не передавайте проектные ключи.",
+                ));
+            }
+            update::run(&args, &name, &client::read_input(&args)?).await
+        }
         "backup.create" | "backup.verify" | "restore.plan" | "restore.apply" | "rotate.plan"
         | "rotate.apply" | "recovery.invite" | "recovery.resume" | "support" | "support.probe" => {
             if args.token_file.is_some() || args.project.is_some() || args.task.is_some() {

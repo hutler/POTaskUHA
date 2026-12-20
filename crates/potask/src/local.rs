@@ -225,6 +225,7 @@ async fn start_with(
     let hash = check(root)?;
     let _lock = locked(root)?;
     let config = tls(root).await?;
+    crate::update::ready(root)?;
     if potask_store::backup::paused(root).map_err(storage)? && !args.listen.ip().is_loopback() {
         return Err(Fault::new(
             "recovery_pending",

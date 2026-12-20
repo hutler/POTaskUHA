@@ -245,6 +245,12 @@ fn rotate_details(root: &Path, db: &Connection) -> Result<Value> {
 }
 pub(super) async fn run(args: &Args, name: &str, v: &Value) -> Result<Value> {
     let root = &args.data_dir;
+    if !matches!(
+        name,
+        "support" | "backup.verify" | "restore.plan" | "restore.apply"
+    ) {
+        crate::update::ready(root)?;
+    }
     match name {
         "support" | "support.probe" => support(args, v, name.ends_with("probe")).await,
         "backup.create" => {

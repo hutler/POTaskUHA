@@ -39,8 +39,11 @@ const winService = () => {
   return json ? JSON.parse(json) : null
 }
 const linuxService = () => {
-  const { text } = ctl('show', 'potask.service', '--property=LoadState,User,Group,MainPID,ActiveState,FragmentPath')
-  return Object.fromEntries(text.split(/\r?\n/).map((line) => line.split('=')))
+  const { status, text } = exec(join(system, 'systemctl'), ['--system', '--no-pager', 'show',
+    'potask.service', '--property=LoadState,User,Group,MainPID,ActiveState,FragmentPath'], [0, 4])
+  const state = Object.fromEntries(text.split(/\r?\n/).map((line) => line.split('=')))
+  if (status === 4) assert.equal(state.LoadState, 'not-found')
+  return state
 }
 async function waitFor(fn) {
   for (let i = 0; i < 50; i++) {
@@ -71,8 +74,9 @@ let registrationAttempted = false
 
 function deploy(action, args = {}, expected = 0) {
   const result = exec(binary, ['--json', '--listen', host, '--data-dir', root, '--input', '-', 'deploy', action],
-    [expected], JSON.stringify(args))
+    [0, 1, 2, 3, 4, 5, 6], JSON.stringify(args))
   const reply = JSON.parse(result.text)
+  assert.equal(result.status, expected, 'deploy ' + action + ': ' + (reply.error?.code || 'unexpected success'))
   if (expected) return reply.error
   assert(reply.data)
   return reply.data

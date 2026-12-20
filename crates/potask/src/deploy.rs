@@ -879,10 +879,14 @@ mod platform {
             .args(args)
             .output()
             .map_err(|_| service_error())?;
-        if !out.status.success() {
+        let text = String::from_utf8(out.stdout).map_err(|_| service_error())?;
+        let missing = args.first() == Some(&"show")
+            && out.status.code() == Some(4)
+            && text.lines().any(|line| line == "LoadState=not-found");
+        if !out.status.success() && !missing {
             return Err(service_error());
         }
-        String::from_utf8(out.stdout).map_err(|_| service_error())
+        Ok(text)
     }
     pub(super) fn verify(c: &Config, installed: bool, running: bool) -> Result<()> {
         let (uid, gid) = account()?;
