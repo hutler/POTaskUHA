@@ -52,7 +52,7 @@
 | [125 строк](../tests/fixtures/jira-errors.csv) | `14c6c4ddf4a8ba19d214a7c3e2c3faaad1ecd2a1a96bf50e1935d86a7a3c9ec6` |
 | [Правило Win64](../sdk/examples/rule/extension.json) | `f3fc04ff5efe2dab6ea95cb4fab17b6e375a8b70b5d1c69919778d6e8d2b64f9` |
 | [Внешний адаптер](../sdk/examples/external/extension.json) | `2dfdc8ad323b255ea46ff2d72fd75dc7140c9f20be3c6d1825386ca41001cc82` |
-| `potask-sdk-0.8.0.zip` | `7767889cb87f41e93c6bd079a1af798394d9dfb24b3d50d890108b1c9e67751e` |
+| `potask-sdk-0.8.0.zip` | `b0afb4e8a90146d2af254bb3eab1f871253e45512100e0e76d451aae07c1be41` |
 
 ## Статус приёмки
 

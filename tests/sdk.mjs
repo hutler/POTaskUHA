@@ -58,6 +58,10 @@ try {
   const archive = run([entry, 'bundle', 'kit.zip'])
   const raw = readFileSync(join(temp, 'kit.zip'))
   assert.equal(archive.sha256, hash(raw))
+  // Detect accidental CRLF changes in any bundled file, including the manual.
+  const record = readFileSync(join(checkout, 'docs/ACCEPTANCE-M8.md'), 'utf8')
+  const published = record.split('\n').find(line => line.startsWith('| `potask-sdk-0.8.0.zip`'))
+  assert.equal(archive.sha256, published?.match(/[0-9a-f]{64}/)?.[0], 'SDK archive differs from the published checksum')
   unpack(raw)
   assert.deepEqual(readFileSync(join(kit, 'LICENSE')), readFileSync(join(checkout, 'LICENSE')))
   assert.match(readFileSync(join(kit, 'README.md'), 'utf8'), /node sdk.mjs init/)
