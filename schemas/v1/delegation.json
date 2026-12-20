@@ -1,0 +1,119 @@
+[
+  {
+    "name": "agent.list",
+    "method": "GET",
+    "path": "/projects/{project_id}/agents",
+    "mcp": false,
+    "output": "list",
+    "fields": []
+  },
+  {
+    "name": "task.context",
+    "method": "GET",
+    "path": "/projects/{project_id}/tasks/{task_id}/context",
+    "mcp": true,
+    "output": "context",
+    "fields": [
+      "budget?",
+      "limit?",
+      "cursor?"
+    ]
+  },
+  {
+    "name": "assignment.list",
+    "method": "GET",
+    "path": "/projects/{project_id}/assignments",
+    "mcp": true,
+    "output": "list",
+    "fields": [
+      "task_id?"
+    ]
+  },
+  {
+    "name": "assignment.create",
+    "method": "POST",
+    "path": "/projects/{project_id}/tasks/{task_id}/assignments",
+    "mcp": false,
+    "output": "assignment",
+    "fields": [
+      "goal",
+      "agent_id?",
+      "deadline?"
+    ]
+  },
+  {
+    "name": "assignment.claim",
+    "method": "POST",
+    "path": "/projects/{project_id}/assignments/{assignment_id}/claim",
+    "mcp": true,
+    "output": "assignment",
+    "fields": []
+  },
+  {
+    "name": "assignment.renew",
+    "method": "POST",
+    "path": "/projects/{project_id}/assignments/{assignment_id}/renew",
+    "mcp": true,
+    "output": "assignment",
+    "fields": [
+      "generation"
+    ]
+  },
+  {
+    "name": "assignment.submit",
+    "method": "POST",
+    "path": "/projects/{project_id}/assignments/{assignment_id}/submit",
+    "mcp": true,
+    "output": "assignment",
+    "fields": [
+      "generation",
+      "result"
+    ]
+  },
+  {
+    "name": "assignment.cancel",
+    "method": "POST",
+    "path": "/projects/{project_id}/assignments/{assignment_id}/cancel",
+    "mcp": false,
+    "output": "assignment",
+    "fields": [
+      "reason?"
+    ]
+  },
+  {
+    "name": "proposal.list",
+    "method": "GET",
+    "path": "/projects/{project_id}/proposals",
+    "mcp": true,
+    "output": "list",
+    "fields": [
+      "task_id?"
+    ]
+  },
+  {
+    "name": "proposal.create",
+    "method": "POST",
+    "path": "/projects/{project_id}/tasks/{task_id}/proposals",
+    "mcp": true,
+    "output": "proposal",
+    "fields": [
+      "assignment_id",
+      "expected_revision",
+      "evidence_ids",
+      "hypothesis",
+      "missing?",
+      "action"
+    ]
+  },
+  {
+    "name": "proposal.decide",
+    "method": "POST",
+    "path": "/projects/{project_id}/proposals/{proposal_id}/decision",
+    "mcp": false,
+    "output": "proposal",
+    "fields": [
+      "decision",
+      "reason?"
+    ]
+  }
+]

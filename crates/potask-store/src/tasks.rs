@@ -24,7 +24,7 @@ const FIELDS: &[&str] = &[
 ];
 
 // Resolve keys within this project; never fall back to a global lookup.
-fn resolve(ctx: &Request, key: &str) -> Result<String> {
+pub(super) fn resolve(ctx: &Request, key: &str) -> Result<String> {
     Ok(ctx.db.query_row(
         "SELECT id FROM tasks WHERE project=? AND (id=? OR key=?)",
         params![ctx.project, key, key.to_ascii_uppercase()],
@@ -32,13 +32,13 @@ fn resolve(ctx: &Request, key: &str) -> Result<String> {
     )?)
 }
 
-const SELECT_TASK: &str =
+pub(super) const SELECT_TASK: &str =
     "SELECT t.id,t.key,t.kind,t.status,t.revision,t.archived,t.fields, EXISTS(
     SELECT 1 FROM links l JOIN tasks b ON b.project=l.project AND b.id=l.source
     WHERE l.target=t.id AND l.project=t.project AND l.kind='blocks' AND b.status!='done'
     ) FROM tasks t WHERE t.project=?";
 
-fn task_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Value> {
+pub(super) fn task_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Value> {
     let s = r.get::<_, String>(6)?;
     let mut t: Value = serde_json::from_str(&s).map_err(|e| {
         rusqlite::Error::FromSqlConversionFailure(6, rusqlite::types::Type::Text, Box::new(e))
@@ -58,7 +58,7 @@ fn task_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Value> {
     Ok(t)
 }
 
-fn load(ctx: &Request, id: &str) -> Result<Value> {
+pub(super) fn load(ctx: &Request, id: &str) -> Result<Value> {
     Ok(ctx.db.query_row(
         &format!("{SELECT_TASK} AND t.id=?"),
         params![ctx.project, id],
@@ -211,11 +211,12 @@ fn create(ctx: &Request) -> Result<Value> {
         ],
     )?;
     let t = load(ctx, &id)?;
+    planning::on_task(ctx, &t)?;
     ctx.audit(Some(&id), json!({"after":t}))?;
     Ok(t)
 }
 
-fn change(ctx: &Request, id: &str, t: &Value) -> Result<Value> {
+pub(super) fn change(ctx: &Request, id: &str, t: &Value) -> Result<Value> {
     let (v, p, db) = (ctx.input, ctx.project, ctx.db);
     revision(v, t["revision"].as_i64().ok_or_else(Error::internal)?)?;
     let open_children: bool = db.query_row(
@@ -271,6 +272,7 @@ fn change(ctx: &Request, id: &str, t: &Value) -> Result<Value> {
         db.execute("UPDATE tasks SET fields=?,parent=?,archived=?,revision=revision+1 WHERE project=? AND id=?",params![f.to_string(),f["parent_id"].as_str(),archived,p,id])?;
     }
     let result = load(ctx, id)?;
+    planning::on_task(ctx, &result)?;
     let mut changed = json!({});
     for key in v.as_object().ok_or_else(Error::internal)?.keys() {
         if FIELDS.contains(&key.as_str()) || matches!(key.as_str(), "status" | "archived") {
@@ -425,7 +427,7 @@ fn comment(ctx: &Request, id: &str) -> Result<Value> {
     if body.len() > 16384 {
         return Err(Error::invalid("Комментарий длиннее 16 КиБ."));
     }
-    let (cid, before) = if ctx.op == "comment.add" {
+    let (cid, mut before) = if ctx.op == "comment.add" {
         let cid = uid();
         db.execute("INSERT INTO comments(id,project,task,author,body,created_at,revision) VALUES(?,?,?,?,?,?,1)",params![cid,p,id,ctx.actor.id,body,timestamp()])?;
         (cid, None)
@@ -454,7 +456,11 @@ fn comment(ctx: &Request, id: &str) -> Result<Value> {
         params![p, id, cid],
         comment_row,
     )?;
-    resolve_mentions(&mut after, &directory(ctx)?);
+    let members = directory(ctx)?;
+    if let Some(previous) = &mut before {
+        resolve_mentions(previous, &members);
+    }
+    resolve_mentions(&mut after, &members);
     ctx.audit(Some(id), json!({"before":before,"after":after}))?;
     Ok(after)
 }

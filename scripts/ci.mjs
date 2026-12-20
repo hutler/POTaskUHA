@@ -90,4 +90,5 @@ run('cargo test --locked --workspace')
 run('cargo build --locked --workspace')
 run(process.platform === 'win32' ? 'target/debug/potask.exe --version' : 'target/debug/potask --version')
 run('node tests/e2e.mjs')
-
+run('node tests/planning.mjs')
+run('node tests/delegation.mjs')

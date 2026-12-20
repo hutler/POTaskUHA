@@ -11,6 +11,7 @@ axum.workspace = true
 axum-server.workspace = true
 base64.workspace = true
 clap.workspace = true
+futures-util.workspace = true
 potask-ops.workspace = true
 potask-store.workspace = true
 rcgen.workspace = true

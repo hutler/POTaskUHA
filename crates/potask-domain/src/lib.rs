@@ -3,6 +3,20 @@
 pub const ROLES: &[&str] = &["owner", "planner", "qa", "member", "viewer"];
 pub const TASK_TYPES: &[&str] = &["epic", "story", "task", "bug", "subtask"];
 pub const AGENT_OPERATIONS: &[&str] = &[
+    "inbox.list",
+    "task.context",
+    "assignment.list",
+    "proposal.list",
+    "assignment.claim",
+    "assignment.renew",
+    "assignment.submit",
+    "proposal.create",
+    "task.search",
+    "board.get",
+    "sprint.list",
+    "sprint.preview",
+    "version.list",
+    "filter.list",
     "task.list",
     "task.get",
     "task.history",
@@ -22,13 +36,18 @@ pub fn may_use(op: &str, role: &str) -> bool {
         "member.add" | "member.revoke" | "agent.create" | "agent.revoke" | "project.update" => {
             role == "owner"
         }
-        "team.create" => matches!(role, "owner" | "planner"),
-        "member.list" | "team.list" | "task.list" | "task.get" | "task.history"
-        | "attachment.get" => ROLES.contains(&role),
-        "task.create" | "task.update" | "task.transition" | "comment.add" | "comment.update"
-        | "link.add" | "link.remove" | "attachment.add" => {
-            ROLES.contains(&role) && role != "viewer"
+        "team.create" | "sprint.start" | "sprint.close" | "sprint.create" | "version.create" => {
+            matches!(role, "owner" | "planner")
         }
+        "member.list" | "team.list" | "task.list" | "task.get" | "task.history"
+        | "attachment.get" | "task.search" | "board.get" | "sprint.list" | "sprint.preview"
+        | "version.list" | "filter.list" | "filter.create" | "filter.update" | "filter.delete"
+        | "event.read" | "inbox.list" | "inbox.read" | "task.context" | "agent.list"
+        | "assignment.list" | "proposal.list" => ROLES.contains(&role),
+        "task.create" | "task.update" | "task.transition" | "comment.add" | "comment.update"
+        | "link.add" | "link.remove" | "attachment.add" | "task.move" | "assignment.create"
+        | "assignment.cancel" | "assignment.claim" | "assignment.renew" | "assignment.submit"
+        | "proposal.create" | "proposal.decide" => ROLES.contains(&role) && role != "viewer",
         _ => false,
     }
 }

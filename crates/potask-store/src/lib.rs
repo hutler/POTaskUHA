@@ -1,8 +1,11 @@
 //! Transaction boundary for every project operation. One serialized writer per
 //! process and independent snapshot readers. No network calls in transactions.
 mod account;
+mod delegation;
 mod error;
+mod feed;
 mod files;
+mod planning;
 mod tasks;
 
 use chrono::Utc;
@@ -78,23 +81,21 @@ impl Request<'_> {
     fn audit(&self, task: Option<&str>, details: Value) -> Result<()> {
         self.db.execute("INSERT INTO audit(actor,project,task,action,request_id,created_at,details) VALUES(?,?,?,?,?,?,?)",params![
         self.actor.id,self.project,task,self.op,self.input["request_id"].as_str().unwrap_or_default(),timestamp(),details.to_string()])?;
-        Ok(())
+        feed::record(self, task, &details)
     }
 }
 
+fn migrate(db: &Connection) -> Result<()> {
+    db.execute_batch(include_str!("planning.sql"))?;
+    db.execute_batch(include_str!("delegation.sql"))?;
+    db.execute_batch(include_str!("feed.sql"))?;
+    planning::backfill(db)?;
+    db.pragma_update(None, "user_version", 2)?;
+    Ok(())
+}
+
 fn is_write(op: &str) -> bool {
-    !matches!(
-        op,
-        "whoami"
-            | "capabilities"
-            | "project.list"
-            | "team.list"
-            | "member.list"
-            | "task.list"
-            | "task.get"
-            | "task.history"
-            | "attachment.get"
-    )
+    potask_ops::operation(op).is_none_or(|o| o.writes())
 }
 fn allowed_in_archive(op: &str) -> bool {
     !is_write(op) || matches!(op, "project.update" | "member.revoke" | "agent.revoke")
@@ -110,7 +111,7 @@ impl Store {
         let mut db = connect(root, false)?;
         let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let version: i64 = tx.pragma_query_value(None, "user_version", |row| row.get(0))?;
-        if version != 1 {
+        if !matches!(version, 1 | 2) {
             return Err(Error::new(
                 "unsupported_version",
                 "Несовместимая версия хранилища.",
@@ -143,6 +144,7 @@ impl Store {
             return Err(Error::new("already_exists", "Каталог уже инициализирован."));
         }
         tx.execute_batch(include_str!("v1.sql"))?;
+        migrate(&tx)?;
         tx.execute(
             "INSERT INTO invitations(digest,expires) VALUES(?,?)",
             params![digest(activation.trim()), now() + 86400],
@@ -152,14 +154,18 @@ impl Store {
     }
 
     pub fn open(root: &Path) -> Result<Self> {
-        let db = connect(root, false)?;
-        let v: i64 = db.pragma_query_value(None, "user_version", |row| row.get(0))?;
-        if v != 1 {
+        let mut db = connect(root, false)?;
+        let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let v: i64 = tx.pragma_query_value(None, "user_version", |row| row.get(0))?;
+        if v == 1 {
+            migrate(&tx)?;
+        } else if v != 2 {
             return Err(Error::new(
                 "unsupported_version",
                 "Несовместимая версия хранилища.",
             ));
         }
+        tx.commit()?;
         let live = db
             .prepare("SELECT id FROM attachments")?
             .query_map([], |r| r.get(0))?
@@ -224,7 +230,20 @@ impl Store {
 
 impl Request<'_> {
     fn dispatch(&self) -> Result<Value> {
-        if ["task.", "link.", "comment.", "attachment."]
+        if matches!(self.op, "agent.list" | "task.context")
+            || self.op.starts_with("assignment.")
+            || self.op.starts_with("proposal.")
+        {
+            delegation::execute(self)
+        } else if self.op == "event.read" || self.op.starts_with("inbox.") {
+            feed::execute(self)
+        } else if matches!(self.op, "board.get" | "task.search" | "task.move")
+            || ["filter.", "sprint.", "version."]
+                .iter()
+                .any(|p| self.op.starts_with(p))
+        {
+            planning::execute(self)
+        } else if ["task.", "link.", "comment.", "attachment."]
             .iter()
             .any(|p| self.op.starts_with(p))
         {
@@ -244,9 +263,30 @@ impl Request<'_> {
             fields.remove("request_id");
         }
         let fingerprint = digest(&data.to_string());
-        let target = ["task_id", "comment_id", "link_id", "user_id", "agent_id"]
-            .map(|k| self.input[k].as_str())
+        // Keep the v1 tuple unchanged for retries across a schema upgrade.
+        // Only path parameters identify the target. An alternative destination
+        // sprint or designated agent must conflict on reuse of the same key.
+        let op = potask_ops::operation(self.op).ok_or_else(Error::missing)?;
+        let path_id = |name: &str| {
+            op.path
+                .contains(&format!("{{{name}}}"))
+                .then(|| self.input[name].as_str())
+                .flatten()
+        };
+        let mut target = ["task_id", "comment_id", "link_id", "user_id", "agent_id"]
+            .map(path_id)
             .to_vec();
+        for field in [
+            "sprint_id",
+            "filter_id",
+            "notification_id",
+            "assignment_id",
+            "proposal_id",
+        ] {
+            if let Some(value) = path_id(field) {
+                target.push(Some(value));
+            }
+        }
         let target = serde_json::to_string(&target)?;
         let db = self.db;
         db.execute("DELETE FROM receipts WHERE created_at < ?", [now() - 86400])?;

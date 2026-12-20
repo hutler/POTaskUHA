@@ -1,0 +1,176 @@
+[
+  {
+    "name": "board.get",
+    "method": "GET",
+    "path": "/projects/{project_id}/board",
+    "mcp": true,
+    "output": "board",
+    "fields": [
+      "q?",
+      "status?",
+      "type?",
+      "team?",
+      "assignee?",
+      "version?",
+      "discipline?",
+      "sprint?",
+      "blocked?",
+      "archived?",
+      "sort?",
+      "limit?",
+      "cursor?",
+      "filter_id?"
+    ]
+  },
+  {
+    "name": "task.search",
+    "method": "GET",
+    "path": "/projects/{project_id}/search",
+    "mcp": true,
+    "output": "board",
+    "fields": [
+      "q?",
+      "status?",
+      "type?",
+      "team?",
+      "assignee?",
+      "version?",
+      "discipline?",
+      "sprint?",
+      "blocked?",
+      "archived?",
+      "sort?",
+      "limit?",
+      "cursor?",
+      "filter_id?"
+    ]
+  },
+  {
+    "name": "task.move",
+    "method": "POST",
+    "path": "/projects/{project_id}/tasks/{task_id}/move",
+    "mcp": false,
+    "output": "task",
+    "fields": [
+      "expected_revision",
+      "sprint_id?",
+      "before_id?",
+      "after_id?",
+      "status?",
+      "reason?",
+      "task_revision?"
+    ]
+  },
+  {
+    "name": "version.list",
+    "method": "GET",
+    "path": "/projects/{project_id}/versions",
+    "mcp": true,
+    "output": "items",
+    "fields": []
+  },
+  {
+    "name": "version.create",
+    "method": "POST",
+    "path": "/projects/{project_id}/versions",
+    "mcp": false,
+    "output": "version",
+    "fields": [
+      "name"
+    ]
+  },
+  {
+    "name": "sprint.list",
+    "method": "GET",
+    "path": "/projects/{project_id}/sprints",
+    "mcp": true,
+    "output": "items",
+    "fields": []
+  },
+  {
+    "name": "sprint.create",
+    "method": "POST",
+    "path": "/projects/{project_id}/sprints",
+    "mcp": false,
+    "output": "sprint",
+    "fields": [
+      "name",
+      "team_id",
+      "goal?",
+      "start_date?",
+      "end_date?"
+    ]
+  },
+  {
+    "name": "sprint.start",
+    "method": "POST",
+    "path": "/projects/{project_id}/sprints/{sprint_id}/start",
+    "mcp": false,
+    "output": "sprint",
+    "fields": [
+      "expected_revision"
+    ]
+  },
+  {
+    "name": "sprint.close",
+    "method": "POST",
+    "path": "/projects/{project_id}/sprints/{sprint_id}/close",
+    "mcp": false,
+    "output": "sprint",
+    "fields": [
+      "expected_revision",
+      "target_sprint_id?"
+    ]
+  },
+  {
+    "name": "sprint.preview",
+    "method": "GET",
+    "path": "/projects/{project_id}/sprints/{sprint_id}/preview",
+    "mcp": true,
+    "output": "sprint",
+    "fields": []
+  },
+  {
+    "name": "filter.list",
+    "method": "GET",
+    "path": "/projects/{project_id}/filters",
+    "mcp": true,
+    "output": "items",
+    "fields": []
+  },
+  {
+    "name": "filter.create",
+    "method": "POST",
+    "path": "/projects/{project_id}/filters",
+    "mcp": false,
+    "output": "filter",
+    "fields": [
+      "name",
+      "query",
+      "shared?"
+    ]
+  },
+  {
+    "name": "filter.update",
+    "method": "PATCH",
+    "path": "/projects/{project_id}/filters/{filter_id}",
+    "mcp": false,
+    "output": "filter",
+    "fields": [
+      "expected_revision",
+      "name?",
+      "query?",
+      "shared?"
+    ]
+  },
+  {
+    "name": "filter.delete",
+    "method": "DELETE",
+    "path": "/projects/{project_id}/filters/{filter_id}",
+    "mcp": false,
+    "output": "ok",
+    "fields": [
+      "expected_revision"
+    ]
+  }
+]

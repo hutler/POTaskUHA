@@ -1,0 +1,5 @@
+[
+  {"name":"event.read","method":"GET","path":"/projects/{project_id}/events","fields":["since?"],"mcp":false,"output":"events"},
+  {"name":"inbox.list","method":"GET","path":"/projects/{project_id}/notifications","fields":[],"mcp":true,"output":"notifications"},
+  {"name":"inbox.read","method":"POST","path":"/projects/{project_id}/notifications/{notification_id}/read","fields":[],"mcp":false,"output":"ok"}
+]

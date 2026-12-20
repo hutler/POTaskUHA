@@ -4,17 +4,31 @@ use axum::{
     body::{Body, to_bytes},
     extract::{Query, Request, State},
     http::{HeaderMap, HeaderValue, StatusCode, header::*},
-    response::{IntoResponse, Response},
+    response::{
+        IntoResponse, Response,
+        sse::{Event, KeepAlive, Sse},
+    },
 };
 use base64::{Engine, engine::general_purpose::STANDARD};
 use potask_ops::{Operation, envelope, route};
 use potask_store::Store;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
+use std::{convert::Infallible, time::Duration};
+use tokio::sync::{mpsc, watch};
 use uuid::Uuid;
 
+#[derive(Clone)]
+struct Server {
+    store: Store,
+    changes: watch::Sender<()>,
+}
+
 pub fn router(store: Store) -> Router {
-    Router::new().fallback(handle).with_state(store)
+    Router::new().fallback(handle).with_state(Server {
+        store,
+        changes: watch::channel(()).0,
+    })
 }
 fn get<'a>(h: &'a HeaderMap, k: &str) -> Option<&'a str> {
     h.get(k).and_then(|v| v.to_str().ok())
@@ -41,7 +55,7 @@ fn session(h: &HeaderMap, authority: Option<&str>, op: &Operation) -> Result<(St
     }
     Ok((bearer.or(cookie).unwrap_or_default().into(), browser))
 }
-async fn execute(store: Store, req: Request, id: &str) -> Result<Response> {
+async fn execute(server: Server, req: Request, id: &str) -> Result<Response> {
     let (parts, body) = req.into_parts();
     let path = parts.uri.path();
     if parts.method == "GET" {
@@ -105,25 +119,43 @@ async fn execute(store: Store, req: Request, id: &str) -> Result<Response> {
             if input.contains_key(&k) {
                 return Err(Fault::input("ID уже указан в пути"));
             }
-            let v = if matches!(k.as_str(), "archived" | "preview") {
-                json!(
+            let v = match potask_ops::kind(&k) {
+                "boolean" => json!(
                     s.parse::<bool>()
                         .map_err(|_| Fault::input("Ожидается true или false"))?
-                )
-            } else {
-                json!(s)
+                ),
+                "integer" => json!(
+                    s.parse::<i64>()
+                        .map_err(|_| Fault::input("Ожидается целое число"))?
+                ),
+                _ => json!(s),
             };
             input.insert(k, v);
         }
     }
     let mut payload = Value::Object(input);
+    let stream = op.name == "event.read"
+        && get(h, "accept").is_some_and(|s| s.contains("text/event-stream"));
+    if stream && let Some(s) = get(h, "last-event-id") {
+        payload["since"] = json!(
+            s.parse::<i64>()
+                .map_err(|_| Fault::input("Некорректный Last-Event-ID"))?
+        );
+    }
     op.validate(&payload)?;
+    if stream {
+        return events(server, token, payload).await;
+    }
+    let store = server.store;
     let preview = payload["preview"] == true;
     payload["request_id"] = json!(id);
     let mut data = tokio::task::spawn_blocking(move || store.call(&op.name, &token, payload))
         .await
         .map_err(|_| internal())?
         .map_err(storage)?;
+    if op.writes() {
+        server.changes.send_replace(());
+    }
     if op.name == "attachment.get" {
         let bytes = STANDARD
             .decode(data["content_base64"].as_str().ok_or_else(internal)?)
@@ -167,7 +199,84 @@ async fn execute(store: Store, req: Request, id: &str) -> Result<Response> {
     }
     Ok(response)
 }
-async fn handle(State(store): State<Store>, req: Request) -> Response {
+async fn read_events(store: &Store, token: &str, payload: &Value) -> Result<Value> {
+    let (store, token, input) = (store.clone(), token.to_owned(), payload.clone());
+    tokio::task::spawn_blocking(move || store.call("event.read", &token, input))
+        .await
+        .map_err(|_| internal())?
+        .map_err(storage)
+}
+
+// Subscribe before taking the snapshot. Watch notifications may coalesce because
+// the database, not the channel, is the source of ordered, committed events.
+async fn events(server: Server, token: String, mut payload: Value) -> Result<Response> {
+    let mut changes = server.changes.subscribe();
+    let mut batch = read_events(&server.store, &token, &payload).await?;
+    let (tx, rx) = mpsc::channel::<Event>(16);
+    tokio::spawn(async move {
+        let mut initial = true;
+        loop {
+            let last = batch["sequence"].to_string();
+            if batch["resync_required"] == true {
+                if tx
+                    .send(
+                        Event::default()
+                            .event("resync_required")
+                            .id(&last)
+                            .data("{}"),
+                    )
+                    .await
+                    .is_err()
+                {
+                    return;
+                }
+            } else {
+                for item in batch["items"].as_array().into_iter().flatten() {
+                    let event = Event::default()
+                        .id(item["sequence"].to_string())
+                        .data(item.to_string());
+                    if tx.send(event).await.is_err() {
+                        return;
+                    }
+                }
+            }
+            if initial
+                && tx
+                    .send(Event::default().event("ready").id(&last).data("{}"))
+                    .await
+                    .is_err()
+            {
+                return;
+            }
+            initial = false;
+            payload["since"] = batch["sequence"].clone();
+            tokio::select! {
+                _ = tx.closed() => return,
+                _ = tokio::time::sleep(Duration::from_secs(10)) => {},
+                _ = changes.changed() => {},
+            }
+            batch = match read_events(&server.store, &token, &payload).await {
+                Ok(v) => v,
+                Err(e) => {
+                    if matches!(e.status(), 401 | 403 | 404) {
+                        let _ = tx
+                            .send(Event::default().event("access_revoked").data("{}"))
+                            .await;
+                    }
+                    return;
+                }
+            };
+        }
+    });
+    let stream = futures_util::stream::unfold(rx, |mut rx| async move {
+        rx.recv().await.map(|ev| (Ok::<_, Infallible>(ev), rx))
+    });
+    Ok(Sse::new(stream)
+        .keep_alive(KeepAlive::default())
+        .into_response())
+}
+
+async fn handle(State(store): State<Server>, req: Request) -> Response {
     let id = get(req.headers(), "x-request-id")
         .and_then(|v| Uuid::parse_str(v).ok())
         .unwrap_or_else(Uuid::new_v4)

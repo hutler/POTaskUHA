@@ -13,11 +13,7 @@ import { createInterface } from 'node:readline'
 import { setTimeout as delay } from 'node:timers/promises'
 
 const binary = resolve(process.argv[2] || (process.platform === 'win32' ? 'target/debug/potask.exe' : 'target/debug/potask'))
-const temp = mkdtempSync(join(tmpdir(), 'potask-e2e-'))
-const root = join(temp, 'server')
-const other = join(temp, 'other')
-const cert = join(root, 'cert.pem')
-const secret = join(root, 'activation.txt')
+let temp, root, other, cert, secret
 const children = new Set()
 let address, server, ca
 const password = randomUUID()
@@ -426,10 +422,28 @@ async function collaboration({ owner, file, editor, p, base, noAccess }) {
   console.log('A2 OK: CLI/HTTP/MCP consistency, revocation and restart')
 }
 
-try {
-  const project = await onboarding()
-  await collaboration(project)
-} finally {
-  for (const child of children) await stopChild(child)
-  rmSync(temp, { recursive: true, force: true, maxRetries: 4, retryDelay: 100 })
+// One fixture per process at a time. Importing the module never starts a server.
+async function withProject(test) {
+  assert(!temp, 'An e2e fixture is already running')
+  temp = mkdtempSync(join(tmpdir(), 'potask-e2e-'))
+  root = join(temp, 'server')
+  other = join(temp, 'other')
+  cert = join(root, 'cert.pem')
+  secret = join(root, 'activation.txt')
+  try {
+    await test(await onboarding())
+  } finally {
+    for (const child of children) await stopChild(child)
+    rmSync(temp, { recursive: true, force: true, maxRetries: 4, retryDelay: 100 })
+    temp = undefined
+  }
+}
+
+export {
+  withProject, get, post, patch, del, api, send, cli, remote, tokenFile, mcp,
+  stopChild, startServer, children, address, ca, temp, root, cert, local,
+}
+
+if (import.meta.main ?? resolve(process.argv[1] || '.') === import.meta.filename) {
+  await withProject(collaboration)
 }

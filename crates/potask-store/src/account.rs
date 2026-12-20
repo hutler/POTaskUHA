@@ -102,6 +102,7 @@ pub(super) fn session(db: &Connection, op: &str, token: &str, input: &Value) -> 
     Ok(json!({"user_id":user,"username":canonical,"token":bearer}))
 }
 
+#[derive(Clone)]
 pub(super) struct Actor {
     pub id: String,
     pub username: String,
@@ -113,37 +114,16 @@ pub(super) struct Actor {
     scopes: Vec<String>,
 }
 
-const OPERATIONS: &[&str] = &[
-    "whoami",
-    "capabilities",
-    "project.list",
-    "project.create",
-    "project.update",
-    "team.list",
-    "team.create",
-    "member.list",
-    "member.add",
-    "member.revoke",
-    "agent.create",
-    "agent.revoke",
-    "task.list",
-    "task.create",
-    "task.get",
-    "task.update",
-    "task.transition",
-    "task.history",
-    "link.add",
-    "link.remove",
-    "comment.add",
-    "comment.update",
-    "attachment.add",
-    "attachment.get",
-];
 impl Actor {
     pub fn allows(&self, op: &str) -> bool {
         match op {
             "whoami" | "capabilities" | "project.list" => true,
             "project.create" => self.admin,
+            "assignment.claim" | "assignment.renew" | "assignment.submit" | "proposal.create"
+                if self.owner.is_none() =>
+            {
+                false
+            }
             _ => {
                 may_use(op, &self.role)
                     && (self.owner.is_none()
@@ -245,9 +225,9 @@ pub(super) fn execute(ctx: &Request) -> Result<Value> {
             })
         }
         "capabilities" => {
-            let allowed = OPERATIONS
+            let allowed = potask_ops::CATALOG
                 .iter()
-                .copied()
+                .map(|op| op.name.as_str())
                 .filter(|op| a.allows(op) && (!a.archived || allowed_in_archive(op)))
                 .collect::<Vec<_>>();
             json!({"operations":allowed})
@@ -439,7 +419,7 @@ fn create_agent(ctx: &Request) -> Result<Value> {
     if scopes.iter().any(|scope| {
         !scope
             .as_str()
-            .is_some_and(|s| AGENT_OPERATIONS.contains(&s) && a.allows(s))
+            .is_some_and(|s| AGENT_OPERATIONS.contains(&s) && may_use(s, &a.role))
     }) {
         return Err(Error::forbidden());
     }

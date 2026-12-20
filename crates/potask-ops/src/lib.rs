@@ -15,8 +15,17 @@ pub struct Operation {
     fields: Vec<String>,
 }
 pub static CATALOG: LazyLock<Vec<Operation>> = LazyLock::new(|| {
-    serde_json::from_str(include_str!("../../../schemas/v1/operations.json"))
-        .expect("compiled operation catalog")
+    [
+        include_str!("../../../schemas/v1/operations.json"),
+        include_str!("../../../schemas/v1/planning.json"),
+        include_str!("../../../schemas/v1/feed.json"),
+        include_str!("../../../schemas/v1/delegation.json"),
+    ]
+    .into_iter()
+    .flat_map(|data| {
+        serde_json::from_str::<Vec<Operation>>(data).expect("compiled operation catalog")
+    })
+    .collect()
 });
 pub fn operation(name: &str) -> Option<&'static Operation> {
     CATALOG.iter().find(|o| o.name == name)
@@ -68,11 +77,13 @@ fn nullable(k: &str) -> bool {
             | "description"
     )
 }
-fn kind(k: &str) -> &'static str {
+pub fn kind(k: &str) -> &'static str {
     match k {
-        "archived" | "preview" | "qa_required" => "boolean",
-        "estimate" | "ttl_seconds" | "expected_revision" => "integer",
-        "scopes" | "labels" => "array",
+        "archived" | "preview" | "qa_required" | "shared" | "blocked" => "boolean",
+        "estimate" | "ttl_seconds" | "expected_revision" | "limit" | "since" | "generation"
+        | "budget" | "task_revision" => "integer",
+        "action" | "query" => "object",
+        "scopes" | "labels" | "missing" | "evidence_ids" => "array",
         _ => "string",
     }
 }
@@ -110,6 +121,9 @@ impl Operation {
             if ty == "array" {
                 prop["items"] = json!({"type":"string"})
             }
+            if field == "action" {
+                prop = json!({"type":"object","required":["kind","text"],"properties":{"kind":{"const":"comment.add"},"text":{"type":"string"}},"additionalProperties":false});
+            }
             if mandatory {
                 required.push(field)
             }
@@ -139,9 +153,14 @@ impl Operation {
             }
             let ok = match kind(k) {
                 "boolean" => v.is_boolean(),
-                "integer" => v
-                    .as_i64()
-                    .is_some_and(|n| n >= if k == "estimate" { 0 } else { 1 }),
+                "object" => v.is_object(),
+                "integer" => v.as_i64().is_some_and(|n| {
+                    n >= if k == "estimate" || k == "since" {
+                        0
+                    } else {
+                        1
+                    }
+                }),
                 "array" => v.as_array().is_some_and(|a| a.iter().all(Value::is_string)),
                 _ => v.as_str().is_some_and(|s| {
                     if k.ends_with("_id") {
@@ -185,6 +204,7 @@ impl Fault {
             "unauthenticated" => 401,
             "forbidden" => 403,
             "not_found" => 404,
+            "cursor_expired" => 410,
             "revision_conflict" => 412,
             "precondition_required" => 428,
             "payload_too_large" | "quota_exceeded" => 413,
@@ -198,7 +218,7 @@ impl Fault {
             400 | 413 => 2,
             401 | 403 => 3,
             404 => 4,
-            409 | 412 | 428 => 5,
+            409 | 410 | 412 | 428 => 5,
             503 => 6,
             _ => 1,
         }
