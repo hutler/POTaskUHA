@@ -266,8 +266,19 @@ function checkContent(name, bytes) {
   const privatePath =
     /(?:[A-Za-z]:[\\/](?:Users|Documents and Settings)|\/home|\/Users)[\\/][^\0\n\\/]{1,128}[\\/]/i
   const marker =
-    /(?:-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----|github_pat_[\w]{45,}|gh[pousr]_[\w]{35,}|xox[baprs]-[\w-]{25,}|https?:\/\/[^\s/@:]+:[^\s/@]+@|Authorization:\s*Bearer\s+[A-Za-z0-9._-]{20,}|BEGIN BEADS CODEX SETUP|CODEX_THREAD_ID|OPENAI_API_KEY\s*=)/i
-  assert(!privatePath.test(raw) && !marker.test(raw), 'Private path or credential marker in ' + name)
+    /(?:-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----|github_pat_[\w]{45,}|gh[pousr]_[\w]{35,}|xox[baprs]-[\w-]{25,}|https?:\/\/[^\s\x00-\x1f/@:]+:[^\s\x00-\x1f/@]+@|Authorization:\s*Bearer\s+[A-Za-z0-9._-]{20,}|BEGIN BEADS CODEX SETUP|CODEX_THREAD_ID|OPENAI_API_KEY\s*=)/i
+  // Never write a matched path, secret or the surrounding bytes to a build log.
+  const path = privatePath.exec(raw)
+  if (path) {
+    const tail = raw.slice(path.index + path[0].length)
+    const kind = tail.startsWith('.cargo/') ? 'Cargo' : tail.startsWith('.rustup/') ? 'Rust' : 'other'
+    throw Error('Private path (' + kind + ') in ' + name + ' at offset ' + path.index)
+  }
+  const match = marker.exec(raw)
+  if (match) {
+    const kind = /^http/i.test(match[0]) ? 'URL' : /^-----/.test(match[0]) ? 'PEM' : 'token'
+    throw Error('Credential marker (' + kind + ') in ' + name + ' at offset ' + match.index)
+  }
   if (name === binary) {
     assert(!privatePath.test(bytes.toString('utf16le')), 'Private UTF-16 path in executable')
     if (root.length > 6)

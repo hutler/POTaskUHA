@@ -1,6 +1,12 @@
 name: Verify release candidate
 on:
   workflow_dispatch:
+    inputs:
+      platform:
+        description: Target for a platform-specific recheck
+        type: choice
+        default: both
+        options: [both, linux, windows]
 permissions:
   contents: read
 jobs:
@@ -9,11 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: ubuntu-latest
-            bin: potask
-          - os: windows-latest
-            bin: potask.exe
+        os: ${{ fromJSON(inputs.platform == 'linux' && '["ubuntu-latest"]' || inputs.platform == 'windows' && '["windows-latest"]' || '["ubuntu-latest","windows-latest"]') }}
     timeout-minutes: 80
     steps:
       - uses: actions/checkout@v4
@@ -27,11 +29,11 @@ jobs:
       - run: npm --prefix web run build
       - run: node scripts/build-rc.mjs
       - id: package
-        run: node scripts/package.mjs --binary target/release/${{ matrix.bin }} --out target/candidate
+        run: node scripts/package.mjs --binary target/release/${{ runner.os == 'Windows' && 'potask.exe' || 'potask' }} --out target/candidate
       - run: node scripts/check-rc.mjs
       - name: A10 warm-up and measurement
         if: "!cancelled() && steps.package.outcome == 'success'"
-        run: node tests/load/run.mjs --full --binary target/candidate/extracted/${{ matrix.bin }} --out target/ci/load.json
+        run: node tests/load/run.mjs --full --binary target/candidate/extracted/${{ runner.os == 'Windows' && 'potask.exe' || 'potask' }} --out target/ci/load.json
       - name: Keep verification reports only
         if: always()
         uses: actions/upload-artifact@v4
