@@ -30,6 +30,7 @@ jobs:
       - run: node scripts/build-rc.mjs
       - id: package
         run: node scripts/package.mjs --binary target/release/${{ runner.os == 'Windows' && 'potask.exe' || 'potask' }} --out target/candidate
+      - run: node tests/operator.mjs
       - run: node scripts/check-rc.mjs
       - name: Check packaged Windows service
         if: runner.os == 'Windows'

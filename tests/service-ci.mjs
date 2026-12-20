@@ -84,7 +84,8 @@ function deploy(action, args = {}, expected = 0) {
   const result = exec(binary, ['--json', '--listen', host, '--data-dir', root, '--input', '-', 'deploy', action],
     [0, 1, 2, 3, 4, 5, 6], JSON.stringify(args))
   const reply = JSON.parse(result.text)
-  assert.equal(result.status, expected, 'deploy ' + action + ': ' + (reply.error?.code || 'unexpected success'))
+  assert.equal(result.status, expected, 'deploy ' + action + ': ' + (reply.error?.code || 'unexpected success') +
+    (reply.error?.code === 'service_unavailable' ? ' ' + reply.error.message : ''))
   if (expected) return reply.error
   assert(reply.data)
   return reply.data

@@ -799,6 +799,13 @@ mod platform {
     const UNIT: &str = "/etc/systemd/system/potask.service";
     pub(super) const ACCOUNT: &str = "potask";
 
+    fn account_error() -> Fault {
+        Fault::new(
+            "service_unavailable",
+            "Проверьте системного пользователя potask, одноимённую основную группу, отсутствие дополнительных групп и запрет входа.",
+        )
+    }
+
     pub(super) fn host() -> Result<String> {
         let id = fs::read_to_string("/etc/machine-id").map_err(|_| internal())?;
         let name = fs::read_to_string("/proc/sys/kernel/hostname").map_err(|_| internal())?;
@@ -889,21 +896,32 @@ mod platform {
             && out.status.code() == Some(4)
             && text.lines().any(|line| line == "LoadState=not-found");
         if !out.status.success() && !missing {
-            return Err(service_error());
+            return Err(Fault::new(
+                "service_unavailable",
+                "systemctl не подтвердил состояние службы. Проверьте системный экземпляр systemd и доступ к нему.",
+            ));
         }
         Ok(text)
     }
     pub(super) fn verify(c: &Config, installed: bool, running: bool) -> Result<()> {
-        let (uid, gid) = account()?;
+        let (uid, gid) = account().map_err(|_| account_error())?;
         if !installed
             && fs::metadata("/proc/self")
                 .map_err(|_| service_error())?
                 .uid()
                 != 0
         {
-            return Err(service_error());
+            return Err(Fault::new(
+                "service_unavailable",
+                "Для регистрации службы нужны полномочия root.",
+            ));
         }
-        let text = unit(c)?;
+        let text = unit(c).map_err(|_| {
+            Fault::new(
+                "service_unavailable",
+                "Проверьте ограничения systemd для путей к программе и данным.",
+            )
+        })?;
         for p in c
             .binary
             .ancestors()
@@ -911,7 +929,10 @@ mod platform {
         {
             let meta = regular(p)?.ok_or_else(service_error)?;
             if meta.uid() != 0 || meta.mode() & 0o022 != 0 {
-                return Err(service_error());
+                return Err(Fault::new(
+                    "service_unavailable",
+                    "Файл программы и родительские каталоги должны принадлежать root без права записи группе и остальным.",
+                ));
             }
         }
         let props = systemctl(&[
