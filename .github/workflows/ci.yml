@@ -24,6 +24,8 @@ jobs:
       - run: node tests/cli-writes.mjs
       - run: npm --prefix web run test:ux
       - run: node tests/ux-server.mjs
+      - run: node tests/ux-board.mjs
+      - run: node tests/observe.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:

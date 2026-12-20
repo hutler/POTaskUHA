@@ -11,6 +11,14 @@ const x = escapeHTML
 const one = <T extends HTMLElement = HTMLElement>(selector: string, root: ParentNode = document) =>
   root.querySelector<T>(selector)!
 const paths = {
+  board: 'M3 4H21V20H3ZM9 4V20M15 4V20',
+  inbox: 'M3 13L6 4H18L21 13V20H3ZM3 13H8L10 16H14L16 13H21',
+  flag: 'M5 21V4Q9 1 13 4T21 4V13Q17 16 13 13T5 13',
+  qa: 'M4 13L9 18L20 6',
+  search: 'M18 10a8 8 0 11-16 0 8 8 0 0116 0M16 16l6 6',
+  filters: 'M3 6H21M6 12H18M9 18H15',
+  move: 'M7 3L3 7L7 11M3 7H21M17 13L21 17L17 21M3 17H21',
+  ai: 'M10 3Q10 12 19 13Q10 14 10 23Q9 14 1 13Q9 12 10 3ZM19 1V7M16 4H22',
   add: 'M12 5v14M5 12h14',
   close: 'M5 5l14 14M19 5L5 19',
   menu: 'M3 5h18M3 12h18M3 19h18',

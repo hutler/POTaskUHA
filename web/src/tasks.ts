@@ -7,10 +7,7 @@ const taskBadge = (t: Task) =>
 const statusBadge = (t: Task) => `<span class="pill ${x(t.status)}">${x(statuses[t.status])}</span>`
 const handle = (name: string | undefined) =>
   name ? `<span class="handle">${initials(name)}${x(name)}</span>` : 'Без исполнителя'
-function taskList() {
-  const shown = tasks.filter(
-    (t) => (!teamId || t.team_id === teamId) && (currentPage !== 'assigned' || t.assignee_id === me?.user_id),
-  )
+function taskList(shown: Task[]) {
   const names = memberMap()
   return shown.length
     ? `<div class="list">${shown
@@ -34,6 +31,8 @@ async function openTask(key: string) {
   const stamp = sessionEpoch
   const path = taskPath(key)
   const [t, events] = await Promise.all([request<TaskView>(path), items<Activity>(path + '/history')])
+  if (stamp !== sessionEpoch) return
+  agentWork = await getDelegation(t)
   if (stamp !== sessionEpoch) return
   detail = t
   toDetailURL(t.key)
@@ -113,6 +112,14 @@ function historyView(events: Activity[]) {
     'attachment.add': 'Добавление файла',
     'comment.add': 'Новый комментарий',
     'comment.update': 'Изменение комментария',
+    'task.move': 'Перемещение',
+    'assignment.create': 'Создание поручения',
+    'assignment.cancel': 'Отмена поручения',
+    'assignment.claim': 'Взятие поручения',
+    'assignment.submit': 'Сдача результата',
+    'assignment.renew': 'Продление аренды',
+    'proposal.create': 'Предложение агента',
+    'proposal.decide': 'Решение по предложению',
   }
   const fields: Record<string, string> = { ...fieldTitles, archived: 'В архиве', status: 'Статус' }
   return `<details><summary>История · ${events.length}</summary>${events
@@ -122,6 +129,8 @@ function historyView(events: Activity[]) {
       const d = e.details as {
         changes?: Record<string, { before: unknown; after: unknown }>
         reason?: string
+        decision?: string
+        goal?: string
         before?: Partial<Remark>
         after?: Partial<Task & Remark>
         name?: string
@@ -136,6 +145,8 @@ function historyView(events: Activity[]) {
           ' → ' +
           displayField(field, change.after),
       )
+      if (d.decision) lines.push(d.decision === 'accept' ? 'Предложение принято' : 'Предложение отклонено')
+      if (d.goal) lines.push(d.goal)
       if (d.reason) lines.push('Причина · ' + d.reason)
       if (d.kind && d.target_key) lines.push(linkNames[d.kind] + ' · ' + d.target_key)
       if (d.name) lines.push(d.name)
@@ -175,7 +186,9 @@ function renderDetail(t: TaskView, events: Activity[]) {
     ${edit ? transitions(t) : statusBadge(t)}
     ${t.blocked ? `<p class="warning">${icon('stop')} ${x(t.block_reason || 'Есть незавершённые зависимости')}</p>` : ''}
     ${t.qa_required ? '<p class="warning">Для завершения нужна проверка QA.</p>' : ''}
+    <div id="updateNotice" hidden><button data-action="reloadAgents">Данные изменились · Обновить карточку</button></div>
     <dl>${values.join('')}</dl>
+    <div id="delegation">${agentPane(t)}</div>
     ${note('Описание', t.description)}${note('Шаги воспроизведения', t.steps)}${note('Ожидалось', t.expected)}${note('Получилось', t.actual)}
     ${t.parent_id ? `<p>Родитель · ${taskTag(parentTask || { id: t.parent_id, key: t.parent_id, title: 'Открыть', status: t.status })}</p>` : ''}
     ${t.children.length ? `<h3>Дочерние задачи</h3>${t.children.map((c) => `<p>${taskTag(c)}</p>`).join('')}` : ''}
@@ -236,7 +249,7 @@ function showTaskEditor(t?: TaskView) {
     </fieldset>
     <label id="parent" ${kind === 'epic' ? 'hidden' : ''}>Родитель<select name="parent_id">${opts(parentOptions, t?.parent_id, 'Без родителя')}</select></label>
     <details><summary>Дополнительные поля</summary>
-      <div class="pair">${text('discipline')}${text('version')}${text('due_date', 'date')}${text('estimate', 'number')}</div>
+      <div class="pair">${text('discipline')}<label>Версия<input list="versions" name="version" value="${x(t?.version)}"><datalist id="versions">${opts(named(planning.versions))}</datalist></label>${text('due_date', 'date')}${text('estimate', 'number')}</div>
       <label>Метки через запятую<input name="labels" value="${x(t?.labels?.join(', '))}"></label>
       ${text('block_reason')}
     </details>

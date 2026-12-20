@@ -122,6 +122,8 @@ async function actionFor(button: HTMLElement) {
         'Удалить связь?',
         detail!.key + ' · ' + detail!.links.find((l) => l.id === id)?.target_key,
       )
+    default:
+      return workspaceAction(action!, id)
   }
 }
 document.addEventListener('click', (event) => {
@@ -147,19 +149,34 @@ document.addEventListener('submit', (event) => {
       case 'archiveProject':
         return handleAdmin(form)
       default:
-        return editDetail(form)
+        if (
+          ['transition', 'archiveTask', 'comment', 'editComment', 'link', 'unlink'].includes(
+            form.dataset.form!,
+          )
+        )
+          return editDetail(form)
+        return workspaceSubmit(form)
     }
   })
 })
 document.addEventListener('change', (event) => {
   const input = event.target as HTMLInputElement
   if (input.id === 'team') {
+    selectedFilter = ''
+    showPages = 1
+    delete filters.team
     teamId = input.value
-    renderApp()
-    one('#team').focus()
+    if (teamId === 'none') {
+      filters.team = teamId
+      teamId = ''
+    }
+    run(() => refreshBoard('team'))
   }
+  if (input.dataset.filter) run(() => setFilter(input.dataset.filter!, input.value, input.id))
+  if (input.id === 'saved') run(() => selectSaved(input.value))
+  if (input.id === 'moveSprint') updatePositions()
   if (input.id === 'projects') run(() => goToProject(input.value))
-  if (input.name === 'type') configureType(input.value)
+  if (input.name === 'type' && input.closest('[data-form=task]')) configureType(input.value)
   if (input.id === 'mention' && input.value) {
     const body = one<HTMLTextAreaElement>('[data-form=comment] textarea')
     const user = memberMap()[input.value]
@@ -168,7 +185,7 @@ document.addEventListener('change', (event) => {
     input.value = ''
     body.focus()
   }
-  if (input.name === 'status')
+  if (input.name === 'status' && input.closest('[data-form=transition]'))
     one<HTMLButtonElement>('[data-form=transition] button').disabled = input.value === detail?.status
   const file = input.files?.[0]
   if (input.id === 'attachment' && file) run(() => upload(file))
@@ -180,7 +197,17 @@ document.addEventListener('input', (event) => {
 document.addEventListener('keydown', (event) => {
   if (panel.open || event.ctrlKey || event.metaKey || event.altKey || busy) return
   if (event.key === 'Escape' && app.classList.contains('open')) return menuToggle()
+  if (event.key === 'Escape' && event.target === one('#query')) {
+    event.preventDefault()
+    run(() => setFilter('q', ''))
+    return
+  }
   if ((event.target as HTMLElement).matches('input,textarea,select')) return
+  if (event.key === '/' && project) {
+    event.preventDefault()
+    one<HTMLInputElement>('#query').select()
+  }
+  if (event.key === 'Escape' && project && filters.q) run(() => setFilter('q', ''))
   if (event.code === 'KeyC' && writable()) {
     event.preventDefault()
     editor()
@@ -191,5 +218,13 @@ panel.addEventListener('cancel', (e) => {
   if (!busy) exitPanel()
 })
 window.addEventListener('hashchange', () => run(reload))
-window.addEventListener('focus', () => run(checkAccess))
+// Tab can return from the browser toolbar just before Enter. Access checks must not consume this key.
+window.addEventListener('focus', () => {
+  if (!busy)
+    void checkAccess().catch((error) =>
+      run(() => {
+        throw error
+      }),
+    )
+})
 run(reload)

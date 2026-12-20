@@ -36,6 +36,8 @@ function exitPanel() {
   clearPanel()
 }
 function clearProject() {
+  stopLive()
+  resetView()
   clearPanel()
   drafts.clear()
   projects = []
@@ -118,18 +120,44 @@ async function reload() {
     if (projectKey) one('.error').textContent = 'Проект не найден или недоступен.'
   }
 }
-async function loadProject() {
-  const base = projectBase(),
-    stamp = sessionEpoch
-  const result = await Promise.all([
+async function readProject(base: string) {
+  // Unfiltered pages feed the backlog, relation picker and sprint placement. Reuse an unfiltered board.
+  const query = boardQuery()
+  const filtered = Object.keys(query).length > 0
+  const [groups, people, plan, inbox, full] = await Promise.all([
     items<Team>(base + '/teams'),
     items<Member>(base + '/members'),
-    items<Task>(base + '/tasks' + (currentPage === 'archive' ? '?archived=true' : '')),
+    getPlanning(base),
+    request<Notifications>(base + '/notifications'),
+    filtered
+      ? request<BoardData>(base + '/board?limit=100' + (currentPage === 'archive' ? '&archived=true' : ''))
+      : undefined,
   ])
-  if (stamp !== sessionEpoch) return
-  ;[teams, members, tasks] = result
+  const first = full || plan.board
+  const rows = [...first.items]
+  let cursor = first.next_cursor
+  while (cursor) {
+    const page = await request<BoardData>(
+      base +
+        '/board?limit=100' +
+        (currentPage === 'archive' ? '&archived=true' : '') +
+        '&cursor=' +
+        enc(cursor),
+    )
+    rows.push(...page.items)
+    cursor = page.next_cursor
+  }
+  return { groups, people, plan, inbox, rows }
+}
+async function loadProject() {
+  const stamp = sessionEpoch,
+    base = projectBase()
+  const data = await readProject(base)
+  if (stamp !== sessionEpoch || !project || base !== projectBase()) return
+  ;({ groups: teams, people: members, plan: planning, inbox: notifications, rows: tasks } = data)
   if (!teams.some((t) => t.id === teamId)) teamId = ''
   renderApp()
+  startLive()
 }
 async function checkAccess() {
   if (!me) return
@@ -152,14 +180,20 @@ function goToProject(key: string) {
   return reload()
 }
 async function navigate(page: string) {
+  resetView()
   currentPage = page
   exitPanel()
   await loadProject()
 }
 function renderApp() {
   const pages = [
-    ['tasks', 'Задачи', 'list'],
+    ['tasks', 'Доска', 'board'],
+    ['backlog', 'Бэклог', 'list'],
+    ['versions', 'Версии', 'flag'],
+    ['inbox', 'Входящие', 'inbox'],
     ['assigned', 'Мои задачи', 'user'],
+    ['blocked', 'Блокировки', 'stop'],
+    ['review', 'Проверка QA', 'qa'],
     ['archive', 'Архив', 'archive'],
     ['people', 'Команда', 'team'],
   ] as const
@@ -169,7 +203,7 @@ function renderApp() {
     ? pages
         .map(
           ([key, label, svg]) =>
-            `<button data-action="navigate" data-id="${key}" ${key === currentPage ? 'aria-current="page"' : ''}>${icon(svg)}${label}</button>`,
+            `${key === 'assigned' ? '<small>Быстрые фильтры</small>' : key === 'archive' ? '<hr>' : ''}<button data-action="navigate" data-id="${key}" ${key === currentPage ? 'aria-current="page"' : ''}>${icon(svg)}${label}${key === 'inbox' && notifications.unread ? `<span class="counter">${notifications.unread}</span>` : ''}</button>`,
         )
         .join('')
     : ''
@@ -187,16 +221,14 @@ function renderApp() {
     <div class="workspace">
       <header class="row"><button id="menu" class="plain" data-action="menu" aria-label="Меню">${icon('menu')}</button>
         <div class="crumb grow">${project ? x(project.key) + ' <i>/</i> ' + name : 'Проекты'}</div>
+        ${project ? `<form data-form="search" class="search">${icon('search')}<input id="query" name="q" type="search" placeholder="Поиск задач" aria-label="Поиск по проекту" value="${x(filters.q)}"><kbd>/</kbd></form>` : ''}
         <button class="plain" data-action="refresh" title="Обновить" aria-label="Обновить">${icon('refresh')}</button>
         ${writable() && currentPage !== 'people' ? `<button data-action="create" class="accent">${icon('add')}Создать</button>` : ''}
       </header>
-      <section id="content">${errBox}
+      <section id="content">${errBox}<div id="offline" role="status">${offline ? offlineText : ''}</div>
         ${
           project
-            ? `<div class="heading row">
-          <h1 class="grow">${name}${project.archived ? ' · Только чтение' : ''}</h1>
-          ${currentPage === 'people' ? '' : `<select id="team" aria-label="Команда">${opts(teamMap(), teamId, 'Все команды')}</select>`}
-        </div>${currentPage === 'people' ? renderPeople() : taskList()}`
+            ? projectView(name)
             : `<div class="empty"><h2>Выберите проект</h2>${me!.admin ? '<button data-action="project" class="primary">Создать проект</button>' : '<p>Если проекта ещё нет, попросите владельца добавить вас в команду.</p>'}</div>`
         }
       </section>

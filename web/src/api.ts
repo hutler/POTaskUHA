@@ -33,6 +33,9 @@ interface Task extends Summary {
   priority: Priority
   archived: boolean
   blocked: boolean
+  sprint_id?: string
+  preview_id?: string
+  rank?: number
   description?: string
   assignee_id?: string
   team_id?: string

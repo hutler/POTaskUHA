@@ -1,0 +1,113 @@
+async function selectSaved(id: string) {
+  const filter = planning.saved.find((f) => f.id === id)
+  resetView()
+  selectedFilter = id
+  currentPage = 'tasks'
+  if (filter) filters = Object.fromEntries(Object.entries(filter.query).map(([k, v]) => [k, String(v)]))
+  await refreshBoard('saved')
+}
+async function workspaceAction(action: string, id: string) {
+  const base = projectBase()
+  switch (action) {
+    case 'columns':
+    case 'rows':
+      listMode = action === 'rows'
+      renderApp()
+      one('[data-action=' + action + ']')?.focus()
+      return
+    case 'bugs':
+      return setFilter('type', filters.type === 'bug' ? '' : 'bug')
+    case 'filters':
+      return filterDialog()
+    case 'clear':
+      resetView()
+      return refreshBoard()
+    case 'more':
+      showPages++
+      return refreshBoard()
+    case 'assignee':
+      return setFilter('assignee', filters.assignee === id ? '' : id)
+    case 'newSprint':
+      return newSprint()
+    case 'newVersion':
+      return modal(
+        'Новая версия',
+        `<form data-form="version"><label>Название версии<input name="name" required autofocus></label>${saveButtons('Создать')}</form>`,
+      )
+    case 'showSprint':
+      resetView()
+      currentPage = 'tasks'
+      return setFilter('sprint', id)
+    case 'startSprint': {
+      const s = planning.sprints.find((s) => s.id === id)!
+      await send(base + '/sprints/' + enc(id) + '/start', {}, s.revision)
+      return refreshBoard()
+    }
+    case 'finishSprint':
+    case 'snapshot':
+      return previewSprint(id, action === 'snapshot')
+    case 'move':
+      return moveDialog(id)
+    case 'delegate':
+      return delegateDialog()
+    case 'reloadAgents':
+      return refreshTask()
+    case 'cancelJob':
+    case 'reject':
+      return denialDialog(action, id)
+    case 'accept':
+      await send(base + '/proposals/' + enc(id) + '/decision', { decision: 'accept' })
+      return refreshTask()
+    case 'read':
+      await send(base + '/notifications/' + enc(id) + '/read', {})
+      return refreshBoard()
+    case 'deleteFilter': {
+      const f = planning.saved.find((f) => f.id === id)!
+      await request(base + '/filters/' + enc(id), 'DELETE', undefined, f.revision)
+      exitPanel()
+      resetView()
+      return refreshBoard()
+    }
+  }
+}
+async function workspaceSubmit(form: HTMLFormElement) {
+  const base = projectBase(),
+    f = form.dataset,
+    id = enc(f.id || '')
+  const data: Record<string, string> = Object.fromEntries(
+    Array.from(new FormData(form))
+      .filter(([, v]) => v)
+      .map(([k, v]) => [k, String(v)]),
+  )
+  switch (f.form) {
+    case 'search':
+      resetView()
+      currentPage = 'tasks'
+      return setFilter('q', data.q?.trim() || '', 'query')
+    case 'filters':
+      return applyFilters(form)
+    case 'sprint':
+      await send(base + '/sprints', data)
+      break
+    case 'version':
+      await send(base + '/versions', data)
+      break
+    case 'finishSprint':
+      await send(base + '/sprints/' + id + '/close', data, Number(f.rev))
+      break
+    case 'move':
+      return moveTask(f.id!, { ...data, task_revision: Number(f.taskRev) }, Number(f.rev))
+    case 'delegate':
+      if (data.deadline) data.deadline = new Date(data.deadline).toISOString()
+      await send(taskPath(detail!.id) + '/assignments', data)
+      return refreshTask()
+    case 'cancelJob':
+      await send(base + '/assignments/' + id + '/cancel', data)
+      return refreshTask()
+    case 'reject':
+      await send(base + '/proposals/' + id + '/decision', { decision: 'reject', reason: data.reason })
+      return refreshTask()
+  }
+  exitPanel()
+  await refreshBoard()
+}
