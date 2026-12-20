@@ -68,6 +68,10 @@ function projectText(name) {
   assert.equal(realpathSync(path), path, 'Do not package linked files')
   let raw = decode(regular(path))
   assert(raw.trim() && !raw.includes('\0'), 'Empty or invalid text: ' + name)
+  // The operator manual moves from docs/ to AGENTS.md at the root of the ZIP.
+  if (name === 'docs/OPERATOR.md') {
+    raw = raw.replace(/\]\(([A-Z-]+\.md)\)/g, '](docs/$1)').replaceAll('](../ops/examples/', '](examples/')
+  }
   // Repository-only images, tests and schemas are not present in the distribution.
   if (name.startsWith('docs/') && name !== 'docs/OPERATOR.md' && name !== 'docs/SDK.md') {
     raw = raw.replace(/!?\[([^\]\n]+)\]\(([^)\n]+)\)/g, (link, label, target) => {

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { once } from 'node:events'
-import { chmodSync, copyFileSync, existsSync, lstatSync, mkdtempSync, readFileSync, realpathSync, rmSync, unlinkSync } from 'node:fs'
+import { chmodSync, chownSync, copyFileSync, existsSync, lstatSync, mkdtempSync, readFileSync, realpathSync, rmSync, unlinkSync } from 'node:fs'
 import { get } from 'node:https'
 import { createServer } from 'node:net'
 import { basename, dirname, join, resolve } from 'node:path'
@@ -122,8 +122,16 @@ try {
   assert.equal(dirname(realpathSync(tmp)), base)
   copyFileSync(src, binary)
   if (!windows) {
+    // A privileged copy can preserve the unprivileged build user's ownership.
+    // Install only the new private copy as root, never change the build output.
+    assert(lstatSync(binary).isFile() && lstatSync(binary).nlink === 1)
+    chownSync(binary, 0, 0)
     chmodSync(tmp, 0o755)
     chmodSync(binary, 0o755)
+    for (const path of [binary, tmp]) {
+      assert.equal(lstatSync(path).uid, 0)
+      assert.equal(lstatSync(path).mode & 0o022, 0)
+    }
     exec('/usr/sbin/useradd', ['--system', '--user-group', '--no-create-home', '--shell', '/usr/sbin/nologin', 'potask'])
     accountCreated = true
     // Exercise the refusal before using an administrator-owned directory.

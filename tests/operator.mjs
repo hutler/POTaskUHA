@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { once } from 'node:events'
-import { cpSync, mkdtempSync, readFileSync, rmSync, existsSync } from 'node:fs'
+import { cpSync, mkdtempSync, readFileSync, rmSync, existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -81,6 +81,10 @@ try {
     if (existing) assert.deepEqual(keys(),previous)
     pass.ms = Math.round(performance.now()-start)
     report.passes.push(pass)
+  }
+  if (process.env.GITHUB_ACTIONS === 'true') {
+    mkdirSync('target/ci', {recursive:true})
+    writeFileSync('target/ci/operator.json', JSON.stringify(report,null,2)+'\n',{flag:'wx'})
   }
   console.log(JSON.stringify(report))
 } finally {

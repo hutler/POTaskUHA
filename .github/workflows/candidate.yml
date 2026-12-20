@@ -7,6 +7,10 @@ on:
         type: choice
         default: both
         options: [both, linux, windows]
+      recipient:
+        description: Optional public X.509 recipient (base64 DER) for a one-day encrypted handoff
+        type: string
+        required: false
 permissions:
   contents: read
 jobs:
@@ -28,8 +32,7 @@ jobs:
       - run: npm --prefix web ci --no-fund --no-audit
       - run: npm --prefix web run build
       - run: node scripts/build-rc.mjs
-      - id: package
-        run: node scripts/package.mjs --binary target/release/${{ runner.os == 'Windows' && 'potask.exe' || 'potask' }} --out target/candidate
+      - run: node scripts/package.mjs --binary target/release/${{ runner.os == 'Windows' && 'potask.exe' || 'potask' }} --out target/candidate
       - run: node tests/operator.mjs
       - run: node scripts/check-rc.mjs
       - name: Check packaged Windows service
@@ -43,9 +46,27 @@ jobs:
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
         run: sudo --preserve-env=GITHUB_ACTIONS,RUNNER_ENVIRONMENT "$(command -v node)" tests/service-ci.mjs target/candidate/extracted/potask
       - name: A10 warm-up and measurement
-        if: "!cancelled() && steps.package.outcome == 'success'"
-        run: node tests/load/run.mjs --full --binary target/candidate/extracted/${{ runner.os == 'Windows' && 'potask.exe' || 'potask' }} --out target/ci/load.json
-      - name: Keep verification reports only
+        run: node tests/load/run.mjs --full --binary target/candidate/extracted/${{ runner.os == 'Windows' && 'potask.exe' || 'potask' }} --cpu-note "GitHub-hosted VM, shared with client" --storage "Runner temporary volume, physical media unverified" --out target/ci/load.json
+      - name: Encrypt the verified ZIP for the operator
+        if: success() && inputs.recipient != ''
+        shell: bash
+        env:
+          RECIPIENT: ${{ inputs.recipient }}
+        run: |
+          set -euo pipefail
+          cd target/candidate
+          sha256sum --check --strict *.zip.sha256
+          printf '%s' "$RECIPIENT" | base64 --decode | openssl x509 -inform DER -out recipient.pem
+          openssl cms -encrypt -binary -aes-256-gcm -outform DER -in potask-*.zip -out verified.cms recipient.pem
+      - name: Hand off only the encrypted candidate
+        if: success() && inputs.recipient != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: rc-transfer-${{ runner.os }}-x64
+          path: target/candidate/verified.cms
+          if-no-files-found: error
+          retention-days: 1
+      - name: Keep verification reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
