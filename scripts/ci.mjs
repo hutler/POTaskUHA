@@ -84,6 +84,8 @@ step('License inventory and negative fixture', () => {
   writeFileSync('target/ci/licenses.json', JSON.stringify(inventory, null, 2) + '\n')
   inventory.forEach(review)
 })
+run('node tests/sdk.mjs')
+run('node web/node_modules/typescript/bin/tsc --noEmit --strict sdk/v1/types.d.ts')
 run('cargo fmt --all -- --check')
 run('cargo clippy --locked --workspace --all-targets -- -D warnings')
 run('cargo test --locked --workspace')

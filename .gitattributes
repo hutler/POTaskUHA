@@ -1,0 +1,5 @@
+# Stable input hashes and portable, reproducible SDK archives.
+sdk/** text eol=lf
+tests/fixtures/*.csv text eol=lf
+LICENSE text eol=lf
+docs/SDK.md text eol=lf

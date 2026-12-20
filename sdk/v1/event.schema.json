@@ -1,0 +1,100 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "BuildLinked v1",
+  "$defs": {
+    "word": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "pattern": "^(?=.*\\S)[^\\u0000-\\u001f\\u007f-\\u009f]+$",
+      "description": "От 1 до 256 байт UTF-8. Ограничение в байтах проверяет хост."
+    },
+    "positive": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    }
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "event_id",
+    "project_id",
+    "sequence",
+    "kind",
+    "task_id",
+    "revision",
+    "occurred_at",
+    "candidate_id",
+    "task_key",
+    "task_type",
+    "platform",
+    "provenance"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "event_id": {
+      "$ref": "#/$defs/word"
+    },
+    "project_id": {
+      "$ref": "#/$defs/word"
+    },
+    "sequence": {
+      "$ref": "#/$defs/positive"
+    },
+    "kind": {
+      "const": "build.linked"
+    },
+    "task_id": {
+      "$ref": "#/$defs/word"
+    },
+    "revision": {
+      "$ref": "#/$defs/positive"
+    },
+    "occurred_at": {
+      "$ref": "#/$defs/word"
+    },
+    "candidate_id": {
+      "$ref": "#/$defs/word"
+    },
+    "task_key": {
+      "$ref": "#/$defs/word"
+    },
+    "task_type": {
+      "$ref": "#/$defs/word"
+    },
+    "platform": {
+      "$ref": "#/$defs/word"
+    },
+    "provenance": {
+      "$ref": "#/$defs/word"
+    },
+    "sha256": {
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "attempt_id": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/word"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "priority": {
+      "$ref": "#/$defs/word"
+    }
+  }
+}
