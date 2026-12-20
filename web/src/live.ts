@@ -52,7 +52,7 @@ function startLive() {
         if (source !== feed || busy) return
         const base = projectBase(),
           page = currentPage
-        const { plan, inbox, rows: all, people, groups } = await readProject(base)
+        const { plan, inbox, rows: all, people, groups, incidents } = await readProject(base)
         if (source !== feed) return
         if (busy || dragging || page !== currentPage) {
           schedule()
@@ -60,12 +60,17 @@ function startLive() {
         }
         if (panel.open && detail && one('#delegation')) {
           const task = detail
-          const next = await getDelegation(task)
+          const [next, check] = await Promise.all([getDelegation(task), inspectTask(task)])
           if (source !== feed || busy || task !== detail) return
           const area = one('#delegation')
           if (area && JSON.stringify(next) !== JSON.stringify(agentWork)) {
             agentWork = next
             area.innerHTML = agentPane(task)
+          }
+          if (JSON.stringify(check) !== JSON.stringify(inspection)) {
+            inspection = check
+            const section = one('#inspection')
+            if (section) section.innerHTML = qualityPane(task)
           }
           if (all.find((t) => t.id === task.id)?.revision !== task.revision && one('#updateNotice')) {
             one('#updateNotice').hidden = false
@@ -74,8 +79,8 @@ function startLive() {
         disconnected(false)
         const updated = all
         if (
-          JSON.stringify([planning, notifications, tasks, members, teams]) ===
-          JSON.stringify([plan, inbox, updated, people, groups])
+          JSON.stringify([planning, notifications, tasks, members, teams, triage]) ===
+          JSON.stringify([plan, inbox, updated, people, groups, incidents])
         )
           return
         planning = plan
@@ -83,6 +88,7 @@ function startLive() {
         tasks = updated
         members = people
         teams = groups
+        triage = incidents
         renderApp()
         if (search && pending !== undefined) one<HTMLInputElement>('#query').value = pending
         if (panel.open) return

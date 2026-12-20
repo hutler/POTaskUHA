@@ -80,6 +80,7 @@ struct Snapshot {
     revision: i64,
     key: String,
     facts: Vec<Value>,
+    missing: Value,
 }
 fn snapshot(ctx: &Request, id: &str) -> Result<Snapshot> {
     let (key, revision, status, fields): (String, i64, String, String) = ctx.db.query_row(
@@ -104,6 +105,81 @@ fn snapshot(ctx: &Request, id: &str) -> Result<Snapshot> {
         if let Some(value) = fields[k].as_str().filter(|s| !s.is_empty()) {
             facts.push(fact(id, k, id, revision, value));
         }
+    }
+    let mut missing = json!(["build_evidence"]);
+    if ctx.actor.allows("task.evidence") {
+        let proof = evidence::view(ctx, id)?;
+        missing = proof["missing"].clone();
+        let qa = quality::get(ctx, id)?;
+        let mut add = |kind: &str, data: &Value, description: String| -> Result<()> {
+            let source = text(data, "id")?;
+            let mut f = fact(id, kind, source, revision, &data.to_string());
+            f["source"] = data.clone();
+            f["user_text"] = json!(true);
+            f["text"] = json!(description.chars().take(128).collect::<String>());
+            f["excerpt"] = json!(description.chars().count() > 128);
+            facts.push(f);
+            Ok(())
+        };
+        let build = |b: &Value| {
+            format!(
+                "{} · {} · {} · {}",
+                b["package"]["name"].as_str().unwrap_or_default(),
+                b["run_id"].as_str().unwrap_or_default(),
+                b["attempt_id"].as_str().unwrap_or_default(),
+                b["package"]["sha256"].as_str().unwrap_or_default()
+            )
+        };
+        if let Some(b) = qa.get("candidate") {
+            add("verify_in", b, build(b))?;
+        }
+        for incident in qa["incidents"].as_array().into_iter().flatten() {
+            if let Some(b) = incident.get("observed").filter(|b| b.is_object()) {
+                add("observed_in", b, build(b))?;
+            } else {
+                missing.as_array_mut().unwrap().push(json!("observed_in"))
+            }
+            let mut group = incident.clone();
+            group.as_object_mut().unwrap().remove("observed");
+            add("incident", &group, text(incident, "title")?.into())?;
+        }
+        for change in proof["changes"].as_array().into_iter().flatten() {
+            let s = &change["source"];
+            add(
+                text(s, "kind")?,
+                change,
+                format!("{} · {}", text(change, "role")?, s),
+            )?;
+        }
+        for b in proof["packages"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|b| b["quality"] == "confirmed")
+        {
+            add("package", b, build(b))?;
+        }
+    }
+    if ctx.actor.allows("task.search") {
+        facts.extend(rows(
+            ctx,
+            "SELECT id,key,revision FROM tasks WHERE project=? AND archived=0 AND id<>?
+              AND json_extract(fields,'$.title')=? COLLATE NOCASE ORDER BY key LIMIT 5",
+            params![ctx.project, id, fields["title"].as_str()],
+            |r| {
+                let key: String = r.get(1)?;
+                Ok(fact(
+                    id,
+                    "duplicate_candidate",
+                    &r.get::<_, String>(0)?,
+                    r.get(2)?,
+                    &key,
+                ))
+            },
+        )?);
+    }
+    if let Some(gaps) = missing.as_array_mut() {
+        gaps.dedup();
     }
     let links = rows(
         ctx,
@@ -141,6 +217,7 @@ fn snapshot(ctx: &Request, id: &str) -> Result<Snapshot> {
         revision,
         key,
         facts,
+        missing,
     })
 }
 
@@ -188,10 +265,10 @@ fn context(ctx: &Request) -> Result<Value> {
     } else {
         0
     };
-    let mut response = json!({"task_id":id,"key":view.key,"revision":view.revision,"facts":[],"missing":["build_evidence"],"truncated":false,"next_cursor":null});
+    let mut response = json!({"task_id":id,"key":view.key,"revision":view.revision,"facts":[],"missing":view.missing,"truncated":false,"next_cursor":null});
     let mut page = Vec::new();
     for f in view.facts.iter().skip(offset).take(limit as usize) {
-        page.push(f);
+        page.push(f.clone());
         let end = offset + page.len();
         let more = end < view.facts.len();
         let mut candidate = response.clone();
@@ -199,6 +276,15 @@ fn context(ctx: &Request) -> Result<Value> {
         candidate["truncated"] = json!(more);
         candidate["next_cursor"] = json!(more.then(|| cursor(end)));
         if candidate.to_string().len() > budget as usize {
+            if page.len() == 1 {
+                let compact = &mut candidate["facts"][0];
+                compact.as_object_mut().unwrap().remove("source");
+                compact["text"] = json!("");
+                compact["excerpt"] = json!(true);
+                if candidate.to_string().len() <= budget as usize {
+                    response = candidate;
+                }
+            }
             break;
         }
         response = candidate;
@@ -479,6 +565,15 @@ fn proposal_row(r: &Row<'_>) -> rusqlite::Result<Value> {
         "reason":r.get::<_,Option<String>>(14)?,"comment_id":r.get::<_,Option<String>>(15)?,
         "owner_id":r.get::<_,String>(17)?
     }))
+}
+
+pub(super) fn replay(ctx: &Request, mut saved: Value) -> Result<Value> {
+    // An idempotency receipt must not recover external facts after ACL changes.
+    if saved.get("facts").is_some() {
+        let view = snapshot(ctx, text(&saved, "task_id")?)?;
+        saved["facts"] = json!(evidence(&view, &saved["evidence_ids"]).unwrap_or_default());
+    }
+    Ok(saved)
 }
 
 fn decorate(ctx: &Request, mut item: Value) -> Result<Value> {

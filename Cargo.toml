@@ -3,12 +3,13 @@ members = ["crates/*"]
 resolver = "3"
 
 [workspace.package]
-version = "0.4.0"
+version = "0.6.0"
 edition = "2024"
 license = "MIT"
 rust-version = "1.95"
 
 [workspace.dependencies]
+potask-connectors = { path = "crates/potask-connectors" }
 potask-domain = { path = "crates/potask-domain" }
 potask-store = { path = "crates/potask-store" }
 potask-ops = { path = "crates/potask-ops" }

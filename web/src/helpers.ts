@@ -11,6 +11,9 @@ const x = escapeHTML
 const one = <T extends HTMLElement = HTMLElement>(selector: string, root: ParentNode = document) =>
   root.querySelector<T>(selector)!
 const paths = {
+  pulse: 'M2 12H7L10 3L14 21L17 12H22',
+  branch: 'M6 3V16M6 13Q18 13 18 7M3 19a3 3 0 1 1 6 0a3 3 0 1 1-6 0M15 5a3 3 0 1 1 6 0a3 3 0 1 1-6 0',
+  package: 'M3 7L12 2L21 7V17L12 22L3 17ZM3 7L12 12L21 7M12 12V22M7 5L16 10',
   board: 'M3 4H21V20H3ZM9 4V20M15 4V20',
   inbox: 'M3 13L6 4H18L21 13V20H3ZM3 13H8L10 16H14L16 13H21',
   flag: 'M5 21V4Q9 1 13 4T21 4V13Q17 16 13 13T5 13',

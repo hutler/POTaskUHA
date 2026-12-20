@@ -5,6 +5,10 @@ pub const TASK_TYPES: &[&str] = &["epic", "story", "task", "bug", "subtask"];
 pub const AGENT_OPERATIONS: &[&str] = &[
     "inbox.list",
     "task.context",
+    "task.evidence",
+    "change.list",
+    "incident.list",
+    "qa.get",
     "assignment.list",
     "proposal.list",
     "assignment.claim",
@@ -35,6 +39,14 @@ pub fn may_use(op: &str, role: &str) -> bool {
     match op {
         "member.add" | "member.revoke" | "agent.create" | "agent.revoke" | "project.update" => {
             role == "owner"
+        }
+        "connection.sync" => role == "owner",
+        "qa.verdict" => role == "qa",
+        "connection.list" | "task.evidence" | "change.list" | "incident.list" | "qa.get" => {
+            ROLES.contains(&role)
+        }
+        "evidence.link" | "package.create" | "incident.resolve" | "qa.select" => {
+            ROLES.contains(&role) && role != "viewer"
         }
         "team.create" | "sprint.start" | "sprint.close" | "sprint.create" | "version.create" => {
             matches!(role, "owner" | "planner")

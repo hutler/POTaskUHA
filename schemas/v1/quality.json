@@ -1,0 +1,59 @@
+[
+  {
+    "name": "incident.list",
+    "method": "GET",
+    "path": "/projects/{project_id}/incidents",
+    "mcp": true,
+    "output": "list",
+    "fields": [
+      "task_id?"
+    ]
+  },
+  {
+    "name": "incident.resolve",
+    "method": "POST",
+    "path": "/projects/{project_id}/incidents/{incident_id}/resolve",
+    "mcp": false,
+    "output": "incident",
+    "fields": [
+      "expected_revision",
+      "task_id?",
+      "title?",
+      "reason?"
+    ]
+  },
+  {
+    "name": "qa.get",
+    "method": "GET",
+    "path": "/projects/{project_id}/tasks/{task_id}/qa",
+    "mcp": true,
+    "output": "quality",
+    "fields": []
+  },
+  {
+    "name": "qa.select",
+    "method": "POST",
+    "path": "/projects/{project_id}/tasks/{task_id}/qa/select",
+    "mcp": false,
+    "output": "quality",
+    "fields": [
+      "expected_revision",
+      "candidate_id"
+    ]
+  },
+  {
+    "name": "qa.verdict",
+    "method": "POST",
+    "path": "/projects/{project_id}/tasks/{task_id}/qa/verdict",
+    "mcp": false,
+    "output": "quality",
+    "fields": [
+      "expected_revision",
+      "candidate_id",
+      "cycle_id",
+      "scenario",
+      "result",
+      "comment?"
+    ]
+  }
+]

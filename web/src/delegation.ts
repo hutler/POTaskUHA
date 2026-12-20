@@ -22,7 +22,13 @@ interface Proposal {
   missing: string[]
   reason?: string
   action: { kind: string; text: string }
-  facts: { id: string; kind: string; text: string; excerpt: boolean }[]
+  facts: {
+    id: string
+    kind: string
+    text: string
+    excerpt: boolean
+    source?: BuildSnapshot | SourceChange | Incident
+  }[]
   evidence_ids: string[]
 }
 interface Delegate {
@@ -58,6 +64,16 @@ const proposalStates = {
   rejected: 'Отклонено',
   stale: 'Устарело',
 }
+function proposalFact(f: Proposal['facts'][number]) {
+  const source = f.source
+  const kind = x(factLabel(f.kind))
+  if (source && 'package' in source)
+    return `<div class="agent-fact"><strong>${kind}</strong> · ${x(buildLabel(source))}${buildDetails(source)}</div>`
+  if (source && 'source' in source) return changeRow(source, false)
+  if (source && 'issue_id' in source)
+    return `<div class="agent-fact"><strong>${kind}</strong> · ${x(source.title)}${incidentMeta(source)}</div>`
+  return `<p class="prose">${kind} · ${x(displayField(f.kind, f.text))}${f.excerpt ? '…' : ''}</p>`
+}
 function proposalCard(p: Proposal, edit: boolean) {
   const active = p.status === 'pending' && p.expected_revision === detail?.revision
   const decision = active && edit && p.action.kind === 'comment.add'
@@ -65,8 +81,8 @@ function proposalCard(p: Proposal, edit: boolean) {
   <div class="row wrap"><b class="grow">Предложение · ${x(p.agent_name)}</b><span class="pill ${active ? 'in_review' : p.status === 'accepted' ? 'done' : ''}">${x(proposalStates[p.status])}</span></div>
   ${p.hypothesis ? `<h4>Гипотеза</h4><p class="prose">${x(p.hypothesis)}</p>` : ''}
   <h4>Основания · версия ${p.expected_revision}</h4>
-  ${p.facts.length ? p.facts.map((f) => `<p class="prose">${x(fieldTitles[f.kind] || ({ status: 'Статус', comment: 'Комментарий', link: 'Связь' } as Record<string, string>)[f.kind] || 'Факт')} · ${x(displayField(f.kind, f.text))}${f.excerpt ? '…' : ''}</p>`).join('') : '<small>Материалы недоступны</small>'}
-  ${p.missing.length ? `<p>Не хватает · ${p.missing.map((k) => x(k === 'build_evidence' ? 'подтверждения сборки' : k)).join(', ')}</p>` : ''}
+  ${p.facts.length ? p.facts.map(proposalFact).join('') : '<small>Материалы недоступны</small>'}
+  ${p.missing.length ? `<p>Не хватает · ${p.missing.map((k) => x(factLabel(k))).join(', ')}</p>` : ''}
   <h4>Комментарий к задаче</h4>
   <div class="diff prose">${x(p.agent_name)} · ИИ\n${x(p.action.text)}</div>
   ${p.reason ? `<p>Причина · ${x(p.reason)}</p>` : ''}
@@ -105,7 +121,7 @@ function agentPane(t: Task) {
     .join('')}
  </section>`
 }
-async function delegateDialog() {
+async function delegateDialog(goal = '') {
   const agents = await items<Delegate>(projectBase() + '/agents')
   const active = agents.filter(
     (a) => a.scopes.includes('assignment.claim') && a.scopes.includes('assignment.submit'),
@@ -113,7 +129,7 @@ async function delegateDialog() {
   modal(
     'Поручить агенту',
     `<form data-form="delegate">
-   <label>Цель<textarea name="goal" autofocus required placeholder="Что проверить и какой результат вернуть?"></textarea></label>
+   <label>Цель<textarea name="goal" autofocus required placeholder="Что проверить и какой результат вернуть?">${x(goal)}</textarea></label>
    <label>Исполнитель<select name="agent_id">${opts(Object.fromEntries(active.map((a) => [a.id, a.name])), '', 'Свободная очередь')}</select></label>
    ${active.length ? '' : '<small>Пока нет подключённых агентов. Поручение останется в очереди до подключения исполнителя.</small>'}
    <label>Срок по местному времени<input type="datetime-local" name="deadline"></label>

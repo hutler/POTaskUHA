@@ -97,6 +97,7 @@ function projectView(name: string) {
   if (currentPage === 'backlog') return heading + backlogView()
   if (currentPage === 'versions') return heading + versionsView()
   if (currentPage === 'inbox') return heading + inboxView()
+  if (currentPage === 'incidents') return heading + incidentsView()
   return heading + renderPeople()
 }
 function teamSelector() {
@@ -184,6 +185,7 @@ function taskCard(t: Task) {
       <span class="priority ${t.priority}" aria-label="Приоритет · ${x(priorities[t.priority])}" title="${x(priorities[t.priority])}">${prioritySymbols[t.priority]}</span></span>
       ${t.preview_id ? `<img loading="lazy" src="${apiRoot + taskPath(t.id) + '/attachments/' + enc(t.preview_id)}?preview=true" alt="">` : ''}
       <strong>${x(t.title)}</strong>
+      ${t.build_label ? `<span class="build-label">${icon('package')} ${x(t.build_label)}</span>` : ''}
       ${t.blocked ? `<span class="block">${icon('stop')}${x(t.block_reason || 'Есть зависимости')}</span>` : ''}
       <span class="row"><span class="tag tag${tag}">${x(d)}</span>
       ${t.estimate != null ? `<small>${t.estimate} б.</small>` : ''}

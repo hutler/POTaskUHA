@@ -67,7 +67,7 @@ fn upgrade_preserves_data_and_idempotency() {
     assert_eq!(
         db.query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0))
             .unwrap(),
-        2
+        3
     );
 }
 
@@ -121,5 +121,65 @@ fn expired_replay_requires_resync_and_retains_last_window() {
             .get::<_, i64>(0))
             .unwrap(),
         512
+    );
+}
+
+#[test]
+fn v2_and_interrupted_reconciliation_keep_their_checkpoints() {
+    let (dir, db) = legacy();
+    for sql in [
+        include_str!("../src/planning.sql"),
+        include_str!("../src/delegation.sql"),
+        include_str!("../src/feed.sql"),
+    ] {
+        db.execute_batch(sql).unwrap();
+    }
+    db.execute_batch("PRAGMA user_version=2;INSERT INTO project_versions VALUES('p','Tide');")
+        .unwrap();
+    let config = json!({"schema_version":1,"projects":[{"project_id":"p","root":dir.path(),"connections":[
+        {"instance":"source","kind":"lode","project":"game","branch":"main","path":"history.json","roles":["owner"]}]}]});
+    let save = |name: &str, data: serde_json::Value| {
+        std::fs::write(dir.path().join(name), data.to_string()).unwrap()
+    };
+    save("integrations.json", config);
+    save(
+        "history.json",
+        json!({"schema_version":1,"instance":"source","project":"game","items":
+        (1..=101).map(|revision|json!({"branch":"main","revision":revision,"message":"SEA-1 SEA-1"})).collect::<Vec<_>>()}),
+    );
+    let store = Store::open(dir.path()).unwrap();
+    assert!(store.reconcile(true).unwrap());
+    let count = || {
+        db.query_row("SELECT count(*) FROM change_links", [], |r| {
+            r.get::<_, usize>(0)
+        })
+        .unwrap()
+    };
+    assert_eq!(count(), 100);
+    db.execute("UPDATE connections SET lease_until=unixepoch()+60", [])
+        .unwrap();
+    let store = Store::open(dir.path()).unwrap();
+    assert!(!store.reconcile(true).unwrap());
+    db.execute("UPDATE connections SET lease_until=unixepoch()-1", [])
+        .unwrap();
+    assert!(store.reconcile(false).unwrap());
+    assert_eq!(count(), 101);
+    assert!(!store.reconcile(false).unwrap());
+    assert!(store.reconcile(true).unwrap());
+    assert!(store.reconcile(false).unwrap());
+    assert_eq!(count(), 101);
+    assert_eq!(
+        store
+            .call("version.list", "legacy", json!({"project_id":"p"}))
+            .unwrap()["items"],
+        json!([{"name":"Tide"}])
+    );
+    save("integrations.json", json!({"schema_version":2}));
+    assert!(!store.reconcile(true).unwrap());
+    assert_eq!(
+        store
+            .call("connection.list", "legacy", json!({"project_id":"p"}))
+            .unwrap()["items"],
+        json!([])
     );
 }

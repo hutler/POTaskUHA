@@ -1,0 +1,226 @@
+// Default run uses a temporary Git repository and controlled negative examples.
+// POTASK_PILOT_HANDSHAKE=1 connects to the isolated Windows pilot, after "ready".
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import { cpSync, existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { resolve, join } from 'node:path'
+import { setTimeout as sleep } from 'node:timers/promises'
+import { withProject, root, get, post, patch, cli, remote, tokenFile, mcp, send } from './e2e.mjs'
+import { configure, seedSources } from './sources.mjs'
+
+const live = process.env.POTASK_PILOT_HANDSHAKE === '1'
+const marker = name => resolve('target/pilot-next',name)
+async function until(check, tries=150) {
+  for (let i=0;i<tries;i++) {
+    const value=await check()
+    if(value) return value
+    await sleep(100)
+  }
+  throw Error('Timed out waiting for '+check)
+}
+
+await withProject(async ({owner,editor,p,file,base,noAccess})=>{
+  const dir=join(root,'sources')
+  const read = name => JSON.parse(readFileSync(join(dir,name+'.json'),'utf8'))
+  const write = (name,items) => writeFileSync(join(dir,name+'.json'),JSON.stringify({...read(name),items}))
+  const fetchPilot=()=>{
+    // Git objects can be read-only on Windows. Retain the old snapshot inside
+    // this disposable fixture and copy the new one into a fresh directory.
+    if(existsSync(dir))renameSync(dir,dir+'-before')
+    cpSync(marker('export'),dir,{recursive:true})
+  }
+  const list=async name=>(await get(base+'/'+name,owner)).items
+  const connections=()=>list('connections')
+  const sync=async()=>{
+    const old=await connections()
+    await post(base+'/connections/sync',owner,{})
+    return until(async()=>{
+      const rows=await connections()
+      if(rows.length===4 && rows.every(c=>c.last_sync && c.status!=='queued' &&
+        c.last_sync!==old.find(o=>o.instance===c.instance)?.last_sync))return rows
+    })
+  }
+  const incidents=()=>list('incidents')
+  assert.deepEqual(await connections(),[])
+  const invite=await post(base+'/members',owner,{username:'QA tester',role:'qa'})
+  const qa=(await post('/auth/activate',null,{username:'QA tester',code:invite.code,password:randomUUID()})).token
+  let fixture
+  if(live){
+    assert(existsSync(marker('ready')) && !existsSync(marker('approved')))
+    fetchPilot()
+    configure(root,p.id,dir)
+  }else fixture=await seedSources(root,p.id,'TIDE-1')
+  const pilot=live?read('pilot'):{b0:'B0',b1:'B1'}
+  const events=read('shnir').items
+  const raw=read('smelter').items
+  const b1=raw.find(b=>b.id===pilot.b1)
+  write('shnir',[...events,events[0]])
+  await post(base+'/connections/sync',editor.token,{},{fail:'forbidden'})
+  const first=await sync()
+  assert(first.every(c=>c.status==='online'),JSON.stringify(first))
+  const groups=await incidents()
+  assert.equal(groups.length,2)
+  const group=groups.find(g=>g.count===2)
+  assert.equal(group.observed.external_id,pilot.b0)
+  assert.deepEqual((await get(noAccess+'/incidents',owner)).items,[])
+  const resolveGroup=g=>'/api/v1'+base+'/incidents/'+g.id+'/resolve'
+  const race=await Promise.all([owner,editor.token].map(token=>send(resolveGroup(group),{
+    method:'POST',token,revision:group.revision,body:{title:'Сбой при загрузке сцены'}})))
+  assert.deepEqual(race.map(r=>r.status===200||r.status===201?'ok':r.status).sort(),[412,'ok'])
+  const task=JSON.parse(race.find(r=>r.status<300).bytes).data.task_id
+  const card=base+'/tasks/'+task
+  const state=()=>get(card,owner)
+  assert.equal((await state()).key,'TIDE-1')
+  const second=groups.find(g=>g.count===1)
+  const another=await post(base+'/tasks',owner,{title:'Сбой при загрузке сцены'})
+  await post(base+'/incidents/'+second.id+'/resolve',owner,{task_id:another.id},{revision:second.revision})
+  assert.equal((await get(base+'/board',owner)).total,2)
+  const evidence=()=>get(card+'/evidence',owner)
+  const all=await list('changes')
+  assert.deepEqual(all.filter(c=>c.source.shelf_id).map(c=>c.source.version).sort(),[1,2])
+  const rev=async()=>({revision:(await state()).revision})
+  for(const src of b1.sources){
+    const c=all.find(c=>c.source.instance===src.instance && (src.oid?c.source.oid===src.oid:c.source.revision===src.revision))
+    assert(c)
+    await post(card+'/evidence',owner,{change_id:c.id,role:'fix'},await rev())
+  }
+  const proof=await evidence()
+  const b=proof.packages.find(b=>b.external_id===pilot.b1)
+  assert.equal(b.quality,'confirmed')
+  assert.equal(b.attempt_id,b1.attempt_id)
+  assert.equal(b.package.sha256,b1.package.sha256)
+  assert(!JSON.stringify(proof).includes(dir))
+  const old=proof.packages.find(b=>b.external_id===pilot.b0)
+  assert.equal(old.quality,'mismatch')
+  await post(card+'/qa/select',owner,{candidate_id:old.id},{...await rev(),fail:'candidate_unverified'})
+  const args=[...remote(file),'--project',p.id,'--task','TIDE-1']
+  assert.deepEqual(cli([...args,'task','evidence']),proof)
+  const select=async()=>post(card+'/qa/select',owner,{candidate_id:b.id},await rev())
+  let cycle=await select()
+  const board=await get(base+'/board',owner)
+  assert(board.items.find(t=>t.id===task).build_label.includes(b.package.sha256.slice(0,8)))
+  await post(card+'/move',owner,{status:'done',task_revision:cycle.revision},{revision:board.revision,fail:'qa_required'})
+  await post(card+'/transitions',owner,{status:'done'},{...await rev(),fail:'qa_required'})
+  cli([...args,'task','transition'],{status:'done',expected_revision:cycle.revision},'qa_required')
+  const limited=await post(base+'/agents',owner,{name:'Minimal',scopes:['task.context']})
+  const hidden=await get(card+'/context',limited.token)
+  assert(hidden.missing.includes('build_evidence') && !JSON.stringify(hidden).includes(b.package.sha256))
+  const scopes=['task.context','task.search','task.evidence','qa.get','incident.list','assignment.list','assignment.claim',
+    'assignment.submit','proposal.list','proposal.create']
+  const agent=await post(base+'/agents',owner,{name:'QA assistant',scopes})
+  const client=await mcp(tokenFile(agent.token),p.id)
+  assert(!(await client.list()).includes('qa_verdict'))
+  assert.deepEqual(await client.call('task_evidence',{task_id:task}),proof)
+  const job=await post(card+'/assignments',owner,{goal:'Предложить шаги проверки'})
+  const path=base+'/assignments/'+job.id
+  const lease=await post(path+'/claim',agent.token,{})
+  const snapshot=await client.call('task_context',{task_id:task})
+  const fact=kind=>snapshot.facts.find(f=>f.kind===kind)
+  assert.equal(fact('verify_in').source.id,b.id)
+  assert.equal(fact('observed_in').source.id,old.id)
+  assert.equal(fact('duplicate_candidate').text,another.key)
+  assert(!snapshot.missing.includes('build_evidence'))
+  let cursor,seen=0
+  do{
+    const page=await get(card+'/context?budget=1024'+(cursor?'&cursor='+cursor:''),agent.token)
+    assert(Buffer.byteLength(JSON.stringify(page))<=1024 && page.facts.length>0)
+    cursor=page.next_cursor
+    seen+=page.facts.length
+    assert(seen<=snapshot.facts.length)
+  }while(cursor)
+  assert.equal(seen,snapshot.facts.length)
+  const scenario='Загрузить Cove с seed 42 и воспроизвести сценарий crash'
+  await post(path+'/submit',agent.token,{generation:lease.generation,result:scenario})
+  const proposal=await client.call('proposal_create',{task_id:task,assignment_id:job.id,expected_revision:cycle.revision,
+    idempotency_key:randomUUID(),evidence_ids:[fact('verify_in').id],missing:snapshot.missing,
+    hypothesis:'Проверить сборку после исправления',action:{kind:'comment.add',text:scenario}})
+  assert.equal(proposal.facts[0].source.id,b.id)
+  await client.close()
+  const form=()=>({cycle_id:cycle.cycle_id,candidate_id:b.id,result:'passed',scenario})
+  const verdict=card+'/qa/verdict'
+  for(const token of [owner,agent.token]) await post(verdict,token,form(),{...await rev(),fail:'forbidden'})
+  await post(verdict,qa,{...form(),candidate_id:old.id},{...await rev(),fail:'qa_conflict'})
+  await post(verdict,qa,{...form(),attempt_id:'other'},{...await rev(),fail:true})
+  const stale=form()
+  const previous=cycle.revision
+  cycle=await select()
+  await post(verdict,qa,stale,{revision:previous,fail:'revision_conflict'})
+  await post(verdict,qa,{...form(),result:'failed',comment:'Контрольный отказ на первом прогоне'},await rev())
+  assert.equal((await state()).status,'in_progress')
+  cycle=await select()
+  const passed=await post(verdict,qa,form(),await rev())
+  assert.equal((await state()).status,'done')
+  assert.deepEqual(passed.verdicts.map(v=>v.result),['passed','failed'])
+  console.log('QA simulation: B0, B1, scoped proposal, board/HTTP/CLI gates, stale cycle, fail, pass OK')
+  if(live){
+    writeFileSync(marker('approved'),new Date().toISOString(),{flag:'wx'})
+    await until(()=>existsSync(marker('finished')),6000)
+    fetchPilot()
+  }else{
+    fixture.git('commit','--allow-empty','-m','TIDE-10 unrelated')
+    const stamp=new Date(Date.now()+1).toISOString()
+    const regression={...events[0],occurred_at:stamp,package_id:b1.id,package_sha256:b1.package.sha256,event_id:'regression'}
+    write('shnir',[...events,{...events[0],event_id:'late'},regression,regression])
+  }
+  await sync()
+  const current=async()=>(await incidents()).find(g=>g.id===group.id)
+  const after=await current()
+  assert.equal(after.count,4)
+  assert.equal(after.late_count,1)
+  assert.equal(after.recommendation,'reopen')
+  assert.equal(after.events.filter(e=>e.classification==='reopen').length,1)
+  assert.deepEqual((await get(card+'/qa',owner)).verdicts,passed.verdicts)
+  assert.deepEqual((await evidence()).packages.find(p=>p.id===b.id),b)
+  if(live){
+    const final=read('pilot')
+    assert(after.events.some(e=>e.event_id===final.regression && e.classification==='reopen'))
+    assert(after.events.some(e=>e.event_id===final.late && e.classification==='late'))
+    assert.notEqual(final.channels[1].run_id,b.run_id)
+    writeFileSync(marker('evidence.json'),JSON.stringify({pilot:final,project:p.id,task,group:after,
+      second:await currentSecond(),packages:(await evidence()).packages,changes:await list('changes'),
+      proposal:proposal.id,fact:fact('verify_in').id,verdicts:passed.verdicts},null,2))
+    async function currentSecond(){return (await incidents()).find(g=>g.id===second.id)}
+  }
+  const rows=read('shnir').items
+  write('shnir',[...rows,{...rows[0],summary:'conflicting delivery'},{...rows[0],project:'foreign',event_id:'wrong'},
+    {issue_id:group.issue_id,event_id:'unknown',occurred_at:new Date().toISOString(),summary:'https://invalid.invalid/untrusted'}])
+  const copy=(id,changes)=>({...b1,id,attempt_id:id,...changes})
+  const bad=[copy('wrong-project',{project:'other'}),copy('wrong-sha',{package:{...b1.package,sha256:'f'.repeat(64)}}),
+    copy('wrong-git',{sources:b1.sources.map(s=>s.oid?{...s,oid:'1'.repeat(40)}:s)}),
+    copy('wrong-lode',{sources:b1.sources.map(s=>s.revision?{...s,revision:999999}:s)}),copy('partial',{attempt_id:null}),
+    copy('retry',{channel_at_selection:'another'})]
+  write('smelter',[...read('smelter').items,...bad])
+  const status=await sync()
+  assert(status.find(c=>c.kind==='smelter').quarantined>=2)
+  const checked=await evidence()
+  const byId=id=>checked.packages.find(b=>b.external_id===id)
+  assert(!byId('wrong-sha') && !byId('wrong-project'))
+  for (const id of ['wrong-git','wrong-lode'])assert.equal(byId(id).quality,'mismatch')
+  assert.equal(byId('partial').quality,'missing')
+  assert.equal(byId('retry').quality,'confirmed')
+  assert.notEqual(byId('retry').id,b.id)
+  const reviewed=await current()
+  assert.equal(reviewed.count,5)
+  assert.equal(reviewed.quarantine_count,1)
+  assert.equal(reviewed.review_count,1)
+  assert.equal((await state()).status,'done')
+  const src=join(dir,'shnir.json')
+  renameSync(src,src+'.offline')
+  await post(base+'/connections/sync',owner,{})
+  const offline=await until(async()=>(await connections()).find(c=>c.kind==='shnir' && c.status==='retry'))
+  assert(offline.last_sync)
+  await patch(card,owner,{description:'Доступно без Shnir'},(await state()).revision)
+  assert.equal((await get(base+'/board',owner)).total,2)
+  renameSync(src+'.offline',src)
+  await until(async()=>(await connections()).find(c=>c.kind==='shnir' && c.last_sync!==offline.last_sync))
+  assert.equal((await current()).count,5)
+  assert.equal((await evidence()).changes.filter(c=>c.role==='fix').length,2)
+  configure(root,p.id,dir,['qa'])
+  await post(base+'/connections/sync',owner,{})
+  await until(async()=>(await connections()).length===0)
+  assert.deepEqual((await evidence()).packages,[])
+  assert.deepEqual(await incidents(),[])
+  assert(!(await get(card+'/qa',owner)).candidate)
+  assert.equal((await get(card+'/qa',qa)).candidate.id,b.id)
+  console.log('Git, Lode, Smelter, Shnir: late event, regression, quarantine, offline retry, ACL OK')
+})

@@ -727,7 +727,7 @@ fn search(ctx: &Request) -> Result<Value> {
           AND json_extract(a.metadata,'$.preview')=1 ORDER BY a.rowid LIMIT 1)
         {clause} ORDER BY {} LIMIT ? OFFSET ?",sort(&query)?);
     values.extend([Sql::Integer(limit), Sql::Integer(offset)]);
-    let items = db
+    let mut items = db
         .prepare(&sql)?
         .query_map(params_from_iter(values), |r| {
             let mut item = tasks::task_row(r)?;
@@ -739,6 +739,20 @@ fn search(ctx: &Request) -> Result<Value> {
             Ok(item)
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
+    if ctx.actor.allows("qa.get") && ctx.actor.allows("task.evidence") {
+        for item in &mut items {
+            if item["qa_required"] == true
+                && let Some(b) = quality::candidate(ctx, text(item, "id")?)?
+            {
+                item["build_label"] = json!(format!(
+                    "{} · {} · {}",
+                    text(&b["package"], "name")?,
+                    text(&b, "platform")?,
+                    &text(&b["package"], "sha256")?[..8]
+                ));
+            }
+        }
+    }
     let next = offset + items.len() as i64;
     let next_cursor = (next < total).then(|| cursor(next));
     Ok(json!({

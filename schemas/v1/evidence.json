@@ -1,0 +1,61 @@
+[
+  {
+    "name": "connection.list",
+    "method": "GET",
+    "path": "/projects/{project_id}/connections",
+    "mcp": false,
+    "output": "list",
+    "fields": []
+  },
+  {
+    "name": "connection.sync",
+    "method": "POST",
+    "path": "/projects/{project_id}/connections/sync",
+    "mcp": false,
+    "output": "job",
+    "fields": []
+  },
+  {
+    "name": "change.list",
+    "method": "GET",
+    "path": "/projects/{project_id}/changes",
+    "mcp": true,
+    "output": "list",
+    "fields": [
+      "task_id?"
+    ]
+  },
+  {
+    "name": "task.evidence",
+    "method": "GET",
+    "path": "/projects/{project_id}/tasks/{task_id}/evidence",
+    "mcp": true,
+    "output": "evidence",
+    "fields": []
+  },
+  {
+    "name": "evidence.link",
+    "method": "POST",
+    "path": "/projects/{project_id}/tasks/{task_id}/evidence",
+    "mcp": false,
+    "output": "change",
+    "fields": [
+      "change_id",
+      "role",
+      "expected_revision"
+    ]
+  },
+  {
+    "name": "package.create",
+    "method": "POST",
+    "path": "/projects/{project_id}/packages",
+    "mcp": false,
+    "output": "package",
+    "fields": [
+      "name",
+      "platform",
+      "sha256",
+      "size?"
+    ]
+  }
+]

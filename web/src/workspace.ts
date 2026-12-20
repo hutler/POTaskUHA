@@ -9,6 +9,30 @@ async function selectSaved(id: string) {
 async function workspaceAction(action: string, id: string) {
   const base = projectBase()
   switch (action) {
+    case 'triage':
+      triageFilter = id
+      renderApp()
+      one('[data-action=triage][data-id=' + id + ']').focus()
+      return
+    case 'linkIncident':
+    case 'createIncident':
+      return resolveDialog(id, action === 'createIncident')
+    case 'evidence':
+      return showEvidence()
+    case 'syncSources':
+      return syncSources()
+    case 'pickBuild':
+      return chooseDialog()
+    case 'manualBuild':
+      return manualDialog()
+    case 'choose':
+      return postQA('select', { candidate_id: id }, detail!.revision)
+    case 'verdict':
+      return verdictDialog()
+    case 'steps':
+      return delegateDialog(
+        `Предложи шаги проверки задачи ${detail!.key}. Сошлись на выбранном пакете и доступных фактах. Отметь, каких данных не хватает.`,
+      )
     case 'columns':
     case 'rows':
       listMode = action === 'rows'
@@ -86,6 +110,12 @@ async function workspaceSubmit(form: HTMLFormElement) {
       return setFilter('q', data.q?.trim() || '', 'query')
     case 'filters':
       return applyFilters(form)
+    case 'resolve':
+      return resolveIncident(form, data)
+    case 'manualBuild':
+      return manualBuild(data)
+    case 'verdict':
+      return submitVerdict(data, form)
     case 'sprint':
       await send(base + '/sprints', data)
       break

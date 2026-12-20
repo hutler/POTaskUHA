@@ -3,9 +3,12 @@
 mod account;
 mod delegation;
 mod error;
+mod evidence;
 mod feed;
 mod files;
 mod planning;
+mod quality;
+mod sync;
 mod tasks;
 
 use chrono::Utc;
@@ -85,13 +88,18 @@ impl Request<'_> {
     }
 }
 
+fn integrate(db: &Connection) -> Result<()> {
+    db.execute_batch(include_str!("evidence.sql"))?;
+    db.execute_batch(include_str!("quality.sql"))?;
+    db.pragma_update(None, "user_version", 3)?;
+    Ok(())
+}
 fn migrate(db: &Connection) -> Result<()> {
     db.execute_batch(include_str!("planning.sql"))?;
     db.execute_batch(include_str!("delegation.sql"))?;
     db.execute_batch(include_str!("feed.sql"))?;
     planning::backfill(db)?;
-    db.pragma_update(None, "user_version", 2)?;
-    Ok(())
+    integrate(db)
 }
 
 fn is_write(op: &str) -> bool {
@@ -111,7 +119,7 @@ impl Store {
         let mut db = connect(root, false)?;
         let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let version: i64 = tx.pragma_query_value(None, "user_version", |row| row.get(0))?;
-        if !matches!(version, 1 | 2) {
+        if !matches!(version, 1..=3) {
             return Err(Error::new(
                 "unsupported_version",
                 "Несовместимая версия хранилища.",
@@ -159,7 +167,9 @@ impl Store {
         let v: i64 = tx.pragma_query_value(None, "user_version", |row| row.get(0))?;
         if v == 1 {
             migrate(&tx)?;
-        } else if v != 2 {
+        } else if v == 2 {
+            integrate(&tx)?;
+        } else if v != 3 {
             return Err(Error::new(
                 "unsupported_version",
                 "Несовместимая версия хранилища.",
@@ -230,7 +240,19 @@ impl Store {
 
 impl Request<'_> {
     fn dispatch(&self) -> Result<Value> {
-        if matches!(self.op, "agent.list" | "task.context")
+        if self.op.starts_with("incident.") || self.op.starts_with("qa.") {
+            quality::execute(self)
+        } else if matches!(
+            self.op,
+            "connection.list"
+                | "connection.sync"
+                | "task.evidence"
+                | "evidence.link"
+                | "change.list"
+                | "package.create"
+        ) {
+            evidence::execute(self)
+        } else if matches!(self.op, "agent.list" | "task.context")
             || self.op.starts_with("assignment.")
             || self.op.starts_with("proposal.")
         {
@@ -282,6 +304,7 @@ impl Request<'_> {
             "notification_id",
             "assignment_id",
             "proposal_id",
+            "incident_id",
         ] {
             if let Some(value) = path_id(field) {
                 target.push(Some(value));
@@ -300,7 +323,19 @@ impl Request<'_> {
                     "Ключ уже использован для другого запроса.",
                 ));
             }
-            return Ok(serde_json::from_str(&response)?);
+            let saved: Value = serde_json::from_str(&response)?;
+            if self.op == "evidence.link"
+                && !evidence::visible(self, text(&saved["source"], "instance")?)?
+            {
+                return Err(Error::missing());
+            }
+            if self.op.starts_with("qa.") || self.op.starts_with("incident.") {
+                return quality::replay(self, saved);
+            }
+            if self.op.starts_with("proposal.") {
+                return delegation::replay(self, saved);
+            }
+            return Ok(saved);
         }
         if self.actor.archived && !allowed_in_archive(self.op) {
             return Err(Error::new("project_archived", "Проект находится в архиве."));

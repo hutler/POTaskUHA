@@ -34,6 +34,7 @@ interface Task extends Summary {
   archived: boolean
   blocked: boolean
   sprint_id?: string
+  build_label?: string
   preview_id?: string
   rank?: number
   description?: string

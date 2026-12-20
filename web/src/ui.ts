@@ -104,6 +104,8 @@ async function actionFor(button: HTMLElement) {
       return editor()
     case 'edit':
       return editor(detail!)
+    case 'changeRole':
+      return changeRole(button)
     case 'open':
       return openTask(id)
     case 'editComment':
@@ -173,6 +175,11 @@ document.addEventListener('change', (event) => {
     run(() => refreshBoard('team'))
   }
   if (input.dataset.filter) run(() => setFilter(input.dataset.filter!, input.value, input.id))
+  if (input.id === 'qaResult') {
+    const failed = input.value === 'failed'
+    one<HTMLTextAreaElement>('[data-form=verdict] textarea[name=comment]').required = failed
+    one('#commentLabel').textContent = failed ? 'Причина отказа' : 'Комментарий'
+  }
   if (input.id === 'saved') run(() => selectSaved(input.value))
   if (input.id === 'moveSprint') updatePositions()
   if (input.id === 'projects') run(() => goToProject(input.value))
@@ -192,6 +199,11 @@ document.addEventListener('change', (event) => {
 })
 document.addEventListener('input', (event) => {
   const input = event.target as HTMLInputElement
+  if (input.id === 'findBuild') {
+    const q = input.value.trim().toLocaleLowerCase()
+    for (const el of panel.querySelectorAll<HTMLElement>('.build-tile'))
+      el.hidden = !(el.textContent || '').toLocaleLowerCase().includes(q)
+  }
   if (input.closest('[data-form=comment]') && detail) drafts.set(detail.id, input.value)
 })
 document.addEventListener('keydown', (event) => {

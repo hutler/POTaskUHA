@@ -25,10 +25,31 @@ struct Server {
 }
 
 pub fn router(store: Store) -> Router {
-    Router::new().fallback(handle).with_state(Server {
+    let server = Server {
         store,
         changes: watch::channel(()).0,
-    })
+    };
+    let worker = server.clone();
+    tokio::spawn(async move {
+        let mut refresh_at = tokio::time::Instant::now();
+        loop {
+            let store = worker.store.clone();
+            let refresh = tokio::time::Instant::now() >= refresh_at;
+            if refresh {
+                refresh_at = tokio::time::Instant::now() + Duration::from_secs(300);
+            }
+            let result = tokio::task::spawn_blocking(move || store.reconcile(refresh)).await;
+            if matches!(result, Ok(Ok(true))) {
+                worker.changes.send_replace(());
+            } else {
+                if !matches!(result, Ok(Ok(false))) {
+                    eprintln!("Не удалось завершить сверку подключений.");
+                }
+                tokio::time::sleep(Duration::from_millis(500)).await;
+            }
+        }
+    });
+    Router::new().fallback(handle).with_state(server)
 }
 fn get<'a>(h: &'a HeaderMap, k: &str) -> Option<&'a str> {
     h.get(k).and_then(|v| v.to_str().ok())

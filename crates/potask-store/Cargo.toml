@@ -11,6 +11,7 @@ argon2.workspace = true
 base64.workspace = true
 chrono.workspace = true
 image.workspace = true
+potask-connectors.workspace = true
 potask-domain.workspace = true
 potask-ops.workspace = true
 rand.workspace = true

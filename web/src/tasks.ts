@@ -32,8 +32,10 @@ async function openTask(key: string) {
   const path = taskPath(key)
   const [t, events] = await Promise.all([request<TaskView>(path), items<Activity>(path + '/history')])
   if (stamp !== sessionEpoch) return
-  agentWork = await getDelegation(t)
+  const [work, review] = await Promise.all([getDelegation(t), inspectTask(t)])
   if (stamp !== sessionEpoch) return
+  agentWork = work
+  inspection = review
   detail = t
   toDetailURL(t.key)
   renderDetail(t, events)
@@ -120,6 +122,11 @@ function historyView(events: Activity[]) {
     'assignment.renew': 'Продление аренды',
     'proposal.create': 'Предложение агента',
     'proposal.decide': 'Решение по предложению',
+    'qa.select': 'Выбор пакета QA',
+    'qa.verdict': 'Вердикт QA',
+    'incident.resolve': 'Связь с группой Shnir',
+    'task.evidence': 'Сверка изменений',
+    'evidence.link': 'Связь с изменением',
   }
   const fields: Record<string, string> = { ...fieldTitles, archived: 'В архиве', status: 'Статус' }
   return `<details><summary>История · ${events.length}</summary>${events
@@ -129,6 +136,9 @@ function historyView(events: Activity[]) {
       const d = e.details as {
         changes?: Record<string, { before: unknown; after: unknown }>
         reason?: string
+        result?: string
+        scenario?: string
+        comment?: string
         decision?: string
         goal?: string
         before?: Partial<Remark>
@@ -146,6 +156,8 @@ function historyView(events: Activity[]) {
           displayField(field, change.after),
       )
       if (d.decision) lines.push(d.decision === 'accept' ? 'Предложение принято' : 'Предложение отклонено')
+      if (e.action === 'qa.verdict' && d.result)
+        lines.push(joined([d.result === 'passed' ? 'Пройдено' : 'Не пройдено', d.scenario, d.comment]))
       if (d.goal) lines.push(d.goal)
       if (d.reason) lines.push('Причина · ' + d.reason)
       if (d.kind && d.target_key) lines.push(linkNames[d.kind] + ' · ' + d.target_key)
@@ -185,9 +197,9 @@ function renderDetail(t: TaskView, events: Activity[]) {
     <h1>${x(t.title)}</h1>
     ${edit ? transitions(t) : statusBadge(t)}
     ${t.blocked ? `<p class="warning">${icon('stop')} ${x(t.block_reason || 'Есть незавершённые зависимости')}</p>` : ''}
-    ${t.qa_required ? '<p class="warning">Для завершения нужна проверка QA.</p>' : ''}
     <div id="updateNotice" hidden><button data-action="reloadAgents">Данные изменились · Обновить карточку</button></div>
     <dl>${values.join('')}</dl>
+    <div id="inspection">${qualityPane(t)}</div>
     <div id="delegation">${agentPane(t)}</div>
     ${note('Описание', t.description)}${note('Шаги воспроизведения', t.steps)}${note('Ожидалось', t.expected)}${note('Получилось', t.actual)}
     ${t.parent_id ? `<p>Родитель · ${taskTag(parentTask || { id: t.parent_id, key: t.parent_id, title: 'Открыть', status: t.status })}</p>` : ''}
@@ -245,7 +257,7 @@ function showTaskEditor(t?: TaskView) {
     ${area('description')}
     <fieldset id="bug" ${kind === 'bug' ? '' : 'hidden disabled'}>
       ${text('platform')}${area('steps')}${area('expected')}${area('actual')}
-      <label class="row"><input type="checkbox" name="qa_required" ${t?.qa_required ? 'checked' : ''}>Требуется QA</label>
+      <label class="row"><input type="checkbox" name="qa_required" ${t && inspection.qa?.manual_allowed === false ? 'disabled' : ''} ${t?.qa_required ? 'checked' : ''}>Требуется QA</label>
     </fieldset>
     <label id="parent" ${kind === 'epic' ? 'hidden' : ''}>Родитель<select name="parent_id">${opts(parentOptions, t?.parent_id, 'Без родителя')}</select></label>
     <details><summary>Дополнительные поля</summary>

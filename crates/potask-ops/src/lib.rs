@@ -19,6 +19,8 @@ pub static CATALOG: LazyLock<Vec<Operation>> = LazyLock::new(|| {
         include_str!("../../../schemas/v1/operations.json"),
         include_str!("../../../schemas/v1/planning.json"),
         include_str!("../../../schemas/v1/feed.json"),
+        include_str!("../../../schemas/v1/evidence.json"),
+        include_str!("../../../schemas/v1/quality.json"),
         include_str!("../../../schemas/v1/delegation.json"),
     ]
     .into_iter()
@@ -81,7 +83,7 @@ pub fn kind(k: &str) -> &'static str {
     match k {
         "archived" | "preview" | "qa_required" | "shared" | "blocked" => "boolean",
         "estimate" | "ttl_seconds" | "expected_revision" | "limit" | "since" | "generation"
-        | "budget" | "task_revision" => "integer",
+        | "budget" | "task_revision" | "size" => "integer",
         "action" | "query" => "object",
         "scopes" | "labels" | "missing" | "evidence_ids" => "array",
         _ => "string",

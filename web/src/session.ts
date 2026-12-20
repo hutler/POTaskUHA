@@ -24,7 +24,7 @@ function clearPanel() {
   if (returnFocus?.isConnected) returnFocus.focus()
   else if (returnFocus?.dataset.action === 'open') {
     const key = returnFocus.dataset.id!
-    const origin = Array.from(app.querySelectorAll<HTMLElement>('.task-row')).find(
+    const origin = Array.from(app.querySelectorAll<HTMLElement>('[data-action=open]')).find(
       (row) => row.dataset.id === key,
     )
     origin?.focus()
@@ -40,6 +40,9 @@ function clearProject() {
   resetView()
   clearPanel()
   drafts.clear()
+  triage = null
+  inspection = { qa: null, evidence: null }
+  triageFilter = 'all'
   projects = []
   project = null
   teamId = ''
@@ -124,7 +127,7 @@ async function readProject(base: string) {
   // Unfiltered pages feed the backlog, relation picker and sprint placement. Reuse an unfiltered board.
   const query = boardQuery()
   const filtered = Object.keys(query).length > 0
-  const [groups, people, plan, inbox, full] = await Promise.all([
+  const [groups, people, plan, inbox, full, incidents] = await Promise.all([
     items<Team>(base + '/teams'),
     items<Member>(base + '/members'),
     getPlanning(base),
@@ -132,6 +135,7 @@ async function readProject(base: string) {
     filtered
       ? request<BoardData>(base + '/board?limit=100' + (currentPage === 'archive' ? '&archived=true' : ''))
       : undefined,
+    optionalRead(readIncidents(base)),
   ])
   const first = full || plan.board
   const rows = [...first.items]
@@ -147,14 +151,21 @@ async function readProject(base: string) {
     rows.push(...page.items)
     cursor = page.next_cursor
   }
-  return { groups, people, plan, inbox, rows }
+  return { groups, people, plan, inbox, rows, incidents }
 }
 async function loadProject() {
   const stamp = sessionEpoch,
     base = projectBase()
   const data = await readProject(base)
   if (stamp !== sessionEpoch || !project || base !== projectBase()) return
-  ;({ groups: teams, people: members, plan: planning, inbox: notifications, rows: tasks } = data)
+  ;({
+    groups: teams,
+    people: members,
+    plan: planning,
+    inbox: notifications,
+    rows: tasks,
+    incidents: triage,
+  } = data)
   if (!teams.some((t) => t.id === teamId)) teamId = ''
   renderApp()
   startLive()
@@ -191,6 +202,7 @@ function renderApp() {
     ['backlog', 'Бэклог', 'list'],
     ['versions', 'Версии', 'flag'],
     ['inbox', 'Входящие', 'inbox'],
+    ['incidents', 'Сбои Shnir', 'pulse'],
     ['assigned', 'Мои задачи', 'user'],
     ['blocked', 'Блокировки', 'stop'],
     ['review', 'Проверка QA', 'qa'],

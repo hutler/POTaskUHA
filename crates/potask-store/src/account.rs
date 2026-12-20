@@ -111,7 +111,7 @@ pub(super) struct Actor {
     pub role: String,
     pub archived: bool,
     pub home: Option<String>,
-    scopes: Vec<String>,
+    pub(super) scopes: Vec<String>,
 }
 
 impl Actor {

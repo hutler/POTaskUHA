@@ -188,7 +188,7 @@ fn fields(ctx: &Request, old: Option<&Value>) -> Result<Value> {
     Ok(out)
 }
 
-fn create(ctx: &Request) -> Result<Value> {
+pub(super) fn create(ctx: &Request) -> Result<Value> {
     let f = fields(ctx, None)?;
     let kind = ctx.input["type"].as_str().unwrap_or("task").trim();
     let (key, num) = ctx.db.query_row(
@@ -235,7 +235,7 @@ pub(super) fn change(ctx: &Request, id: &str, t: &Value) -> Result<Value> {
         }
         if status == "done" {
             if t["qa_required"] == true {
-                return Err(Error::new("qa_required", "Необходима проверка QA."));
+                quality::require_pass(ctx, t)?;
             }
             if t["blocked"] == true || open_children {
                 return Err(Error::new(
@@ -272,6 +272,7 @@ pub(super) fn change(ctx: &Request, id: &str, t: &Value) -> Result<Value> {
         db.execute("UPDATE tasks SET fields=?,parent=?,archived=?,revision=revision+1 WHERE project=? AND id=?",params![f.to_string(),f["parent_id"].as_str(),archived,p,id])?;
     }
     let result = load(ctx, id)?;
+    quality::after_change(ctx, t, &result)?;
     planning::on_task(ctx, &result)?;
     let mut changed = json!({});
     for key in v.as_object().ok_or_else(Error::internal)?.keys() {
