@@ -79,12 +79,12 @@ await withProject(async ({ owner, file, editor, p, base }) => {
     {extension_id:adapter.id,expected_revision:adapter.revision,ttl_seconds:300})
   const token = read(tokenPath).trim()
   assert(token.length>30 && !JSON.stringify(auth).includes(token))
-  await get(base+'/tasks', token, {fail:true})
   await get(base+'/board', token, {fail:'forbidden'})
   await get('/projects/'+randomUUID()+'/deliveries', token, {fail:true})
   const page = async () => (await get(inbox+'?since=0',token)).items
   assert.deepEqual(await page(), [])
   const t = await post(base+'/tasks',owner,{type:'bug',title:'Private task title',priority:'high',qa_required:true})
+  await get(base+'/tasks/'+t.id,token,{fail:'forbidden'})
   const card = base+'/tasks/'+t.id
   const revision = async () => (await get(card,owner)).revision
   const suggestions = async () => (await get(card+'/suggestions',editor.token)).items
@@ -174,5 +174,16 @@ await withProject(async ({ owner, file, editor, p, base }) => {
   assert.deepEqual((await get(inbox,fresh.token)).items,[])
   await manage(adapter,'disable')
   await get(inbox,fresh.token,{fail:true,status:401})
+  const staged = await apply(await plan(rule),rule)
+  const off = await manage(staged,'disable')
+  const filled = []
+  for (let i=0; i<32; i++) {
+    const raw = changed(x=>x.manifest.id='extra.rule-'+i)
+    filled.push(await apply(await plan(raw),raw))
+  }
+  await manage(off,'rollback',{grants:off.previous_requires},'budget_exceeded')
+  assert.equal((await list()).filter(x=>x.enabled).length,32)
+  await manage(filled[0],'disable')
+  assert.equal((await manage(off,'rollback',{grants:off.previous_requires})).sha256,back.sha256)
   console.log('Package hash, budgets, version history, rollback consent, source ACL and deactivation OK')
 })

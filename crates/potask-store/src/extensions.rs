@@ -100,6 +100,19 @@ fn revoke(ctx: &Request, id: &str) -> Result<()> {
     Ok(())
 }
 fn record(ctx: &Request, id: &str, action: &str) -> Result<Value> {
+    // All activation paths, including rollback of a disabled installation,
+    // share this limit. An error rolls back the activation and token changes.
+    let count: i64 = ctx.db.query_row(
+        "SELECT count(*) FROM extensions WHERE project=? AND enabled",
+        [ctx.project],
+        |r| r.get(0),
+    )?;
+    if action != "disable" && count > 32 {
+        return Err(Error::new(
+            "budget_exceeded",
+            "Одновременно разрешено до 32 активных расширений.",
+        ));
+    }
     ctx.db.execute(
         "INSERT INTO extension_history(extension,action,version,actor,at)
         SELECT x.id,?,p.version,?,? FROM extensions x JOIN extension_packages p ON p.extension=x.id
@@ -165,17 +178,6 @@ fn install(ctx: &Request) -> Result<Value> {
         revoke(ctx, &id)?;
         db.execute("UPDATE extensions SET previous_hash=CASE WHEN current_hash<>?1 THEN current_hash ELSE previous_hash END,
             current_hash=?1,enabled=1,revision=revision+1 WHERE id=?2",params![hash,id])?;
-    }
-    let count: i64 = db.query_row(
-        "SELECT count(*) FROM extensions WHERE project=? AND enabled",
-        [p],
-        |r| r.get(0),
-    )?;
-    if count > 32 {
-        return Err(Error::new(
-            "budget_exceeded",
-            "Одновременно разрешено до 32 активных расширений.",
-        ));
     }
     db.execute(
         "INSERT INTO extension_packages VALUES(?,?,?,?,?) ON CONFLICT(extension,hash) DO NOTHING",
