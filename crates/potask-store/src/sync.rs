@@ -162,6 +162,9 @@ impl Store {
     /// Claim one page. A crashed process leaves a bounded lease, and a stale
     /// completion cannot overwrite a newer checkpoint.
     pub fn reconcile(&self, startup: bool) -> Result<bool> {
+        if backup::paused(&self.root)? {
+            return Ok(false);
+        }
         let mut db = connect(&self.root, false)?;
         if !startup
             && !db.query_row(

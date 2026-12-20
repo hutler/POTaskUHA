@@ -1,6 +1,7 @@
 //! Transaction boundary for every project operation. One serialized writer per
 //! process and independent snapshot readers. No network calls in transactions.
 mod account;
+pub mod backup;
 mod delegation;
 mod error;
 mod evidence;
@@ -25,10 +26,13 @@ use std::{
 };
 use uuid::Uuid;
 
+pub const SCHEMA_VERSION: i64 = 4;
+
 #[derive(Clone)]
 pub struct Store {
     root: PathBuf,
     writer: Arc<Mutex<()>>,
+    idle: Arc<Mutex<Vec<Connection>>>,
     quota: u64,
 }
 
@@ -178,18 +182,17 @@ impl Store {
             integrate(&tx)?;
         } else if v == 3 {
             admin(&tx)?;
-        } else if v != 4 {
+        } else if v != SCHEMA_VERSION {
             return Err(Error::new(
                 "unsupported_version",
                 "Несовместимая версия хранилища.",
             ));
         }
+        tx.execute_batch(
+            "CREATE INDEX IF NOT EXISTS task_board ON tasks(project,archived,status,kind,id)",
+        )?;
         tx.commit()?;
-        let live = db
-            .prepare("SELECT id FROM attachments")?
-            .query_map([], |r| r.get(0))?
-            .collect::<rusqlite::Result<_>>()?;
-        files::cleanup(root, &live)?;
+        backup::cleanup(root, &mut db)?;
         let quota = std::env::var("POTASK_PROJECT_QUOTA_BYTES")
             .ok()
             .map(|s| s.parse::<u64>())
@@ -199,6 +202,7 @@ impl Store {
         Ok(Self {
             root: root.to_owned(),
             writer: Arc::default(),
+            idle: Arc::default(),
             quota,
         })
     }
@@ -214,13 +218,38 @@ impl Store {
     }
 
     pub fn call(&self, op: &str, token: &str, input: Value) -> Result<Value> {
+        Ok(self.timed_call(op, token, input)?.0)
+    }
+
+    /// Return the response, writer mutex wait and time holding the mutex.
+    pub fn timed_call(
+        &self,
+        op: &str,
+        token: &str,
+        input: Value,
+    ) -> Result<(Value, Duration, Duration)> {
         let write = is_write(op);
-        let mut db = connect(&self.root, false)?;
+        if !op.starts_with("auth.")
+            && (write || op == "delivery.list")
+            && backup::paused(&self.root)?
+        {
+            return Err(Error::new(
+                "recovery_pending",
+                "После восстановления запись и выдача поручений приостановлены.",
+            ));
+        }
+        let idle = self.idle.lock().map_err(|_| Error::internal())?.pop();
+        let mut db = match idle {
+            Some(db) => db,
+            None => connect(&self.root, false)?,
+        };
+        let start = std::time::Instant::now();
         let _guard = if write {
             Some(self.writer.lock().map_err(|_| Error::internal())?)
         } else {
             None
         };
+        let acquired = std::time::Instant::now();
         let tx = db.transaction_with_behavior(if write {
             TransactionBehavior::Immediate
         } else {
@@ -253,7 +282,16 @@ impl Store {
         tx.commit()?;
         #[cfg(test)]
         crash_test::stop_at("after");
-        Ok(result)
+        let held = acquired.elapsed();
+        drop(_guard);
+        // Keep only successfully committed connections. A new transaction
+        // authenticates every request, including every refresh of an SSE stream.
+        if let Ok(mut pool) = self.idle.lock()
+            && pool.len() < 16
+        {
+            pool.push(db);
+        }
+        Ok((result, acquired.duration_since(start), held))
     }
 }
 

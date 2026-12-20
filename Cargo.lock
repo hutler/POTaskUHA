@@ -597,6 +597,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "fs4"
+version = "0.13.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8640e34b88f7652208ce9e88b1a37a2ae95227d84abec377ccd3c5cfeb141ed4"
+dependencies = [
+ "rustix",
+ "windows-sys 0.59.0",
+]
+
+[[package]]
 name = "futures-channel"
 version = "0.3.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1274,27 +1284,31 @@ dependencies = [
 
 [[package]]
 name = "potask"
-version = "0.8.0"
+version = "1.0.0-rc.1"
 dependencies = [
  "axum",
  "axum-server",
  "base64 0.22.1",
  "clap",
  "futures-util",
+ "potask-connectors",
  "potask-ops",
  "potask-store",
  "rcgen",
  "reqwest",
+ "rusqlite",
+ "serde",
  "serde_json",
  "sha2",
  "tempfile",
  "tokio",
  "uuid",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
 name = "potask-connectors"
-version = "0.8.0"
+version = "1.0.0-rc.1"
 dependencies = [
  "chrono",
  "serde",
@@ -1305,11 +1319,11 @@ dependencies = [
 
 [[package]]
 name = "potask-domain"
-version = "0.8.0"
+version = "1.0.0-rc.1"
 
 [[package]]
 name = "potask-ops"
-version = "0.8.0"
+version = "1.0.0-rc.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -1317,12 +1331,13 @@ dependencies = [
 
 [[package]]
 name = "potask-store"
-version = "0.8.0"
+version = "1.0.0-rc.1"
 dependencies = [
  "argon2",
  "base64 0.22.1",
  "chrono",
  "csv",
+ "fs4",
  "image",
  "potask-connectors",
  "potask-domain",
@@ -2307,6 +2322,15 @@ name = "windows-sys"
 version = "0.52.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "282be5f36a8ce781fad8c8ae18fa3f9beff57ec1b52cb3de0789201425d9a33d"
+dependencies = [
+ "windows-targets",
+]
+
+[[package]]
+name = "windows-sys"
+version = "0.59.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1e38bc4d79ed67fd075bcc251a1c39b32a1776bbe92e5bef1f0bf1f8c531853b"
 dependencies = [
  "windows-targets",
 ]

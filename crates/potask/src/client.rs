@@ -109,8 +109,8 @@ impl Remote {
         read_envelope(resp.json().await.map_err(|_| offline())?)
     }
 }
-pub async fn cli(args: &Args, op: &Operation, request_id: &str) -> Result<Value> {
-    let mut input: Value = match args.input.as_deref() {
+pub(crate) fn read_input(args: &Args) -> Result<Value> {
+    Ok(match args.input.as_deref() {
         Some("-") => serde_json::from_reader(std::io::stdin())
             .map_err(|_| Fault::input("Проверьте JSON в stdin"))?,
         Some(path) => serde_json::from_slice(
@@ -118,7 +118,10 @@ pub async fn cli(args: &Args, op: &Operation, request_id: &str) -> Result<Value>
         )
         .map_err(|_| Fault::input("Проверьте входной JSON"))?,
         None => json!({}),
-    };
+    })
+}
+pub async fn cli(args: &Args, op: &Operation, request_id: &str) -> Result<Value> {
+    let mut input = read_input(args)?;
     let obj = input
         .as_object_mut()
         .ok_or_else(|| Fault::input("Ожидается объект JSON"))?;

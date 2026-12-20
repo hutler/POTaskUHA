@@ -80,8 +80,18 @@ async fn execute(server: Server, req: Request, id: &str) -> Result<Response> {
     let (parts, body) = req.into_parts();
     let path = parts.uri.path();
     if parts.method == "GET" {
+        if path == "/health" {
+            return Ok(
+                Json(json!({"status":"ok","version":env!("CARGO_PKG_VERSION")})).into_response(),
+            );
+        }
+        if path == "/" {
+            return Ok(axum::response::Html(
+                assets::INDEX.replace("@VERSION@", env!("CARGO_PKG_VERSION")),
+            )
+            .into_response());
+        }
         let asset = match path {
-            "/" => Some(("text/html; charset=utf-8", assets::INDEX)),
             "/app.js" => Some(("text/javascript; charset=utf-8", assets::APP)),
             "/style.css" => Some(("text/css; charset=utf-8", assets::STYLE)),
             _ => None,
@@ -192,10 +202,11 @@ async fn execute(server: Server, req: Request, id: &str) -> Result<Response> {
     let store = server.store;
     let preview = payload["preview"] == true;
     payload["request_id"] = json!(id);
-    let mut data = tokio::task::spawn_blocking(move || store.call(&op.name, &token, payload))
-        .await
-        .map_err(|_| internal())?
-        .map_err(storage)?;
+    let (mut data, queue, writer) =
+        tokio::task::spawn_blocking(move || store.timed_call(&op.name, &token, payload))
+            .await
+            .map_err(|_| internal())?
+            .map_err(storage)?;
     if op.writes() {
         server.changes.send_replace(());
     }
@@ -234,6 +245,17 @@ async fn execute(server: Server, req: Request, id: &str) -> Result<Response> {
         None
     };
     let mut response = Json(envelope(id, Ok(data))).into_response();
+    if op.writes() {
+        let timing = format!(
+            "queue;dur={:.3}, writer;dur={:.3}",
+            queue.as_secs_f64() * 1000.,
+            writer.as_secs_f64() * 1000.
+        );
+        response.headers_mut().insert(
+            "server-timing",
+            HeaderValue::from_str(&timing).map_err(|_| internal())?,
+        );
+    }
     if let Some(value) = cookie {
         response.headers_mut().insert(
             SET_COOKIE,
@@ -296,7 +318,11 @@ async fn events(server: Server, token: String, mut payload: Value) -> Result<Res
             tokio::select! {
                 _ = tx.closed() => return,
                 _ = tokio::time::sleep(Duration::from_secs(10)) => {},
-                _ = changes.changed() => {},
+                _ = changes.changed() => {
+                    // Coalesce concurrent commits before reading the durable event log.
+                    tokio::time::sleep(Duration::from_millis(170)).await;
+                    changes.borrow_and_update();
+                },
             }
             batch = match read_events(&server.store, &token, &payload).await {
                 Ok(v) => v,

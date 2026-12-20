@@ -14,7 +14,7 @@ use uuid::Uuid;
 const REQUIRED: [&str; 4] = ["potask.db", "cert.pem", "key.pem", "installation.json"];
 
 #[cfg(windows)]
-fn private(path: &Path) -> Result<()> {
+pub(crate) fn private(path: &Path) -> Result<()> {
     use std::process::Command;
     let sys = std::env::var_os("SystemRoot")
         .map(std::path::PathBuf::from)
@@ -49,7 +49,7 @@ fn private(path: &Path) -> Result<()> {
     Ok(())
 }
 #[cfg(unix)]
-fn private(path: &Path) -> Result<()> {
+pub(crate) fn private(path: &Path) -> Result<()> {
     use std::os::unix::fs::PermissionsExt;
     fs::set_permissions(
         path,
@@ -72,7 +72,7 @@ pub fn new_file(path: &Path) -> Result<File> {
     private(path)?;
     Ok(file)
 }
-fn write(root: &Path, name: &str, s: &str) -> Result<()> {
+pub(crate) fn write(root: &Path, name: &str, s: &str) -> Result<()> {
     let mut file = new_file(&root.join(name))?;
     file.write_all(s.as_bytes())
         .and_then(|_| file.sync_all())
@@ -84,7 +84,7 @@ fn incomplete() -> Fault {
         "Каталог неполон или повреждён. Не перезаписывайте данные.",
     )
 }
-fn locked(root: &Path) -> Result<File> {
+pub(crate) fn locked(root: &Path) -> Result<File> {
     let lock = OpenOptions::new()
         .read(true)
         .write(true)
@@ -96,7 +96,7 @@ fn locked(root: &Path) -> Result<File> {
         .map_err(|_| Fault::new("data_dir_busy", "Каталог уже занят другим процессом"))?;
     Ok(lock)
 }
-fn check(root: &Path) -> Result<String> {
+pub(crate) fn check(root: &Path) -> Result<String> {
     if !root.exists() {
         return Err(Fault::new(
             "not_initialized",
@@ -129,7 +129,7 @@ fn check(root: &Path) -> Result<String> {
     }
     Ok(fingerprint)
 }
-async fn tls(root: &Path) -> Result<RustlsConfig> {
+pub(crate) async fn tls(root: &Path) -> Result<RustlsConfig> {
     RustlsConfig::from_pem_file(root.join("cert.pem"), root.join("key.pem"))
         .await
         .map_err(|_| Fault::new("tls_invalid", "Проверьте сертификат и ключ сервера"))
@@ -172,7 +172,7 @@ pub async fn init(args: &Args) -> Result<Value> {
         "activation_valid_hours":24
     }))
 }
-fn activation_code() -> String {
+pub(crate) fn activation_code() -> String {
     Uuid::new_v4().simple().to_string() + &Uuid::new_v4().simple().to_string()
 }
 
@@ -197,18 +197,36 @@ pub fn renew(args: &Args) -> Result<Value> {
     }
     Ok(json!({"status":"renewed","activation_valid_hours":24}))
 }
-pub async fn start(args: &Args, serve: bool) -> Result<Value> {
+pub async fn start(args: &Args, run_server: bool) -> Result<Value> {
+    if run_server {
+        serve(args, axum_server::Handle::new()).await
+    } else {
+        start_with(args, None).await
+    }
+}
+
+pub(crate) async fn serve(
+    args: &Args,
+    handle: axum_server::Handle<std::net::SocketAddr>,
+) -> Result<Value> {
+    start_with(args, Some(handle)).await
+}
+
+async fn start_with(
+    args: &Args,
+    handle: Option<axum_server::Handle<std::net::SocketAddr>>,
+) -> Result<Value> {
     let root = &args.data_dir;
     let hash = check(root)?;
     let _lock = locked(root)?;
     let config = tls(root).await?;
     let listener = TcpListener::bind(args.listen)
         .map_err(|_| Fault::new("listen_unavailable", "Порт занят или адрес недоступен"))?;
-    if !serve {
+    let Some(handle) = handle else {
         return Ok(
             json!({"status":"ready","cert_pem_sha256":hash,"listen":args.listen.to_string()}),
         );
-    }
+    };
     let store = Store::open(root).map_err(storage)?;
     // The listener handed off to Tokio must not block a runtime worker on accept.
     listener.set_nonblocking(true).map_err(|_| internal())?;
@@ -216,6 +234,7 @@ pub async fn start(args: &Args, serve: bool) -> Result<Value> {
     eprintln!("POTaskUHA {} https://{addr}", env!("CARGO_PKG_VERSION"));
     axum_server::from_tcp_rustls(listener, config)
         .map_err(|_| internal())?
+        .handle(handle)
         .serve(crate::http::router(store).into_make_service())
         .await
         .map_err(|_| internal())?;

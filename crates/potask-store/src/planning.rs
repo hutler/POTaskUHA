@@ -610,10 +610,27 @@ fn page(
 }
 
 fn conditions(ctx: &Request, query: &Value) -> (String, Vec<Sql>) {
-    let mut clause = " FROM tasks t JOIN task_plan pl ON pl.project=t.project AND pl.task=t.id
-        LEFT JOIN sprints s ON s.id=pl.sprint AND s.project=t.project
+    // Start from the sprint index or the FTS row ids instead of probing
+    // every historic task for a match. CROSS JOIN pins this loop order.
+    let active = query["sprint"] == "active";
+    let indexed = query["q"]
+        .as_str()
+        .is_some_and(|s| s.trim().chars().count() >= 3);
+    let mut clause = if active || indexed {
+        let index = if indexed {
+            "NOT INDEXED"
+        } else {
+            "INDEXED BY plan_sprint"
+        };
+        format!(
+            " FROM task_plan pl {index} CROSS JOIN tasks t ON pl.project=t.project AND pl.task=t.id
+        WHERE pl.project=? AND t.archived=?"
+        )
+    } else {
+        " FROM tasks t JOIN task_plan pl ON pl.project=t.project AND pl.task=t.id
         WHERE t.project=? AND t.archived=?"
-        .to_owned();
+            .to_owned()
+    };
     let mut values = vec![
         Sql::Text(ctx.project.into()),
         Sql::Integer(i64::from(query["archived"] == true)),
@@ -624,10 +641,12 @@ fn conditions(ctx: &Request, query: &Value) -> (String, Vec<Sql>) {
             // Quote the entire FTS query as a literal substring. Both the
             // indexed text and query are lowercased before trigram tokenizing.
             clause.push_str(
-                " AND (pl.seq IN (SELECT rowid FROM plan_fts WHERE plan_fts MATCH ?)
-                OR t.id IN (SELECT task FROM import_aliases WHERE project=t.project AND alias=?))",
+                " AND pl.seq IN (SELECT rowid FROM plan_fts WHERE plan_fts MATCH ?
+                UNION SELECT a.seq FROM import_aliases i JOIN task_plan a
+                ON a.project=i.project AND a.task=i.task WHERE i.project=? AND i.alias=?)",
             );
             values.push(Sql::Text(format!("\"{}\"", term.replace('"', "\"\""))));
+            values.push(Sql::Text(ctx.project.into()));
             values.push(Sql::Text(q.to_ascii_uppercase()));
         } else {
             clause.push_str(" AND (instr(lower(t.key),?)>0 OR instr(pl.title,?)>0 OR instr(pl.description,?)>0)");
@@ -659,7 +678,13 @@ fn conditions(ctx: &Request, query: &Value) -> (String, Vec<Sql>) {
                 ("sprint", "backlog") => {
                     alternatives.push("(pl.sprint IS NULL AND t.status!='done')".to_owned())
                 }
-                ("sprint", "active") => alternatives.push("s.status='active'".to_owned()),
+                ("sprint", "active") => {
+                    alternatives.push(
+                        "pl.sprint IN (SELECT id FROM sprints WHERE project=? AND status='active')"
+                            .to_owned(),
+                    );
+                    values.push(Sql::Text(ctx.project.into()));
+                }
                 ("assignee" | "team", "none") => alternatives.push(format!("{expr} IS NULL")),
                 _ => {
                     alternatives.push(format!("{expr}=?"));
