@@ -644,7 +644,8 @@ fn select(ctx: &Request, t: &Value, id: &str) -> Result<()> {
     ctx.db.execute(
         "INSERT INTO qa_cycles(id,project,task,candidate,snapshot,actor,selected_at) VALUES(?,?,?,?,?,?,?)",
         params![uid(),ctx.project,task,id,package.to_string(),ctx.actor.id,timestamp()])?;
-    ctx.audit(Some(task), json!({"selected":true}))
+    ctx.audit(Some(task), json!({"selected":true}))?;
+    extensions::linked(ctx, task, &package)
 }
 
 fn verdict(ctx: &Request, t: &Value, id: &str) -> Result<()> {

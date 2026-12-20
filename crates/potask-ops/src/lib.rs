@@ -22,6 +22,7 @@ pub static CATALOG: LazyLock<Vec<Operation>> = LazyLock::new(|| {
         include_str!("../../../schemas/v1/evidence.json"),
         include_str!("../../../schemas/v1/quality.json"),
         include_str!("../../../schemas/v1/delegation.json"),
+        include_str!("../../../schemas/v1/admin.json"),
     ]
     .into_iter()
     .flat_map(|data| {
@@ -87,8 +88,8 @@ pub fn kind(k: &str) -> &'static str {
         "archived" | "preview" | "qa_required" | "shared" | "blocked" => "boolean",
         "estimate" | "ttl_seconds" | "expected_revision" | "limit" | "since" | "generation"
         | "budget" | "task_revision" | "size" => "integer",
-        "action" | "query" => "object",
-        "scopes" | "labels" | "missing" | "evidence_ids" => "array",
+        "mapping" | "action" | "query" => "object",
+        "grants" | "scopes" | "labels" | "missing" | "evidence_ids" => "array",
         _ => "string",
     }
 }
@@ -208,9 +209,15 @@ impl Fault {
     }
     pub fn status(&self) -> u16 {
         match self.code.as_str() {
-            "invalid_input" | "unsupported_version" => 400,
+            "invalid_package"
+            | "incompatible_api"
+            | "invalid_action"
+            | "budget_exceeded"
+            | "test_failed"
+            | "invalid_input"
+            | "unsupported_version" => 400,
             "unauthenticated" => 401,
-            "forbidden" => 403,
+            "permission_denied" | "forbidden" => 403,
             "not_found" => 404,
             "cursor_expired" => 410,
             "revision_conflict" => 412,

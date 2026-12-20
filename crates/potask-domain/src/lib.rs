@@ -40,7 +40,11 @@ pub fn may_use(op: &str, role: &str) -> bool {
         "member.add" | "member.revoke" | "agent.create" | "agent.revoke" | "project.update" => {
             role == "owner"
         }
-        "connection.sync" => role == "owner",
+        "import.plan" | "import.apply" | "import.get" | "extension.list" | "extension.plan"
+        | "extension.apply" | "extension.disable" | "extension.rollback" | "extension.token"
+        | "connection.sync" => role == "owner",
+        "suggestion.list" => ROLES.contains(&role),
+        "suggestion.decide" => ROLES.contains(&role) && role != "viewer",
         "qa.verdict" => role == "qa",
         "connection.list" | "task.evidence" | "change.list" | "incident.list" | "qa.get" => {
             ROLES.contains(&role)

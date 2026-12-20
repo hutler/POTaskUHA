@@ -623,8 +623,12 @@ fn conditions(ctx: &Request, query: &Value) -> (String, Vec<Sql>) {
         if term.chars().count() >= 3 {
             // Quote the entire FTS query as a literal substring. Both the
             // indexed text and query are lowercased before trigram tokenizing.
-            clause.push_str(" AND pl.seq IN (SELECT rowid FROM plan_fts WHERE plan_fts MATCH ?)");
+            clause.push_str(
+                " AND (pl.seq IN (SELECT rowid FROM plan_fts WHERE plan_fts MATCH ?)
+                OR t.id IN (SELECT task FROM import_aliases WHERE project=t.project AND alias=?))",
+            );
             values.push(Sql::Text(format!("\"{}\"", term.replace('"', "\"\""))));
+            values.push(Sql::Text(q.to_ascii_uppercase()));
         } else {
             clause.push_str(" AND (instr(lower(t.key),?)>0 OR instr(pl.title,?)>0 OR instr(pl.description,?)>0)");
             values.extend([
@@ -727,7 +731,9 @@ fn search(ctx: &Request) -> Result<Value> {
           AND json_extract(a.metadata,'$.preview')=1 ORDER BY a.rowid LIMIT 1),
         (SELECT json_group_array(b.id ORDER BY b.number)
          FROM links l JOIN tasks b ON b.project=l.project AND b.id=l.source
-         WHERE l.project=t.project AND l.target=t.id AND l.kind='blocks' AND b.archived=0)
+         WHERE l.project=t.project AND l.target=t.id AND l.kind='blocks' AND b.archived=0),
+        (SELECT json_group_array(alias ORDER BY alias)
+         FROM import_aliases WHERE project=t.project AND task=t.id)
         {clause} ORDER BY {} LIMIT ? OFFSET ?",sort(&query)?);
     values.extend([Sql::Integer(limit), Sql::Integer(offset)]);
     let mut items = db
@@ -736,6 +742,13 @@ fn search(ctx: &Request) -> Result<Value> {
             let mut item = tasks::task_row(r)?;
             item["sprint_id"] = json!(r.get::<_, Option<String>>(8)?);
             item["rank"] = json!(r.get::<_, i64>(9)?);
+            item["old_keys"] = serde_json::from_str(&r.get::<_, String>(12)?).map_err(|e| {
+                rusqlite::Error::FromSqlConversionFailure(
+                    12,
+                    rusqlite::types::Type::Text,
+                    Box::new(e),
+                )
+            })?;
             if ctx.actor.allows("attachment.get") {
                 item["preview_id"] = json!(r.get::<_, Option<String>>(10)?);
             }

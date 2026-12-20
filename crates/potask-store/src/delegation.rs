@@ -35,11 +35,11 @@ fn rows(
 }
 
 fn active_task(ctx: &Request, key: &str) -> Result<String> {
-    Ok(ctx.db.query_row(
-        "SELECT id FROM tasks WHERE project=? AND archived=0 AND (id=? OR key=?)",
-        params![ctx.project, key, key.to_ascii_uppercase()],
-        |r| r.get(0),
-    )?)
+    let id = tasks::resolve(ctx, key)?;
+    if tasks::load(ctx, &id)?["archived"] == true {
+        return Err(Error::missing());
+    }
+    Ok(id)
 }
 
 fn task_filter(ctx: &Request) -> Result<Option<String>> {

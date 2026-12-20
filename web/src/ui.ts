@@ -163,6 +163,7 @@ document.addEventListener('submit', (event) => {
 })
 document.addEventListener('change', (event) => {
   const input = event.target as HTMLInputElement
+  if (input.closest('.jira-wizard')) return run(() => jiraChange(input))
   if (input.id === 'team') {
     selectedFilter = ''
     showPages = 1
@@ -199,6 +200,7 @@ document.addEventListener('change', (event) => {
 })
 document.addEventListener('input', (event) => {
   const input = event.target as HTMLInputElement
+  if (input.id === 'jiraSource') jira.source = input.value
   if (input.id === 'findBuild') {
     const q = input.value.trim().toLocaleLowerCase()
     for (const el of panel.querySelectorAll<HTMLElement>('.build-tile'))

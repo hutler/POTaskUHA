@@ -53,7 +53,7 @@ node -e "const fs=require('node:fs'), p=JSON.parse(fs.readFileSync('plan-input.j
 potask --json --server https://127.0.0.1:7445 --ca cert.pem --token-file owner.token --project PROJECT_UUID --input apply-input.json extension apply
 ```
 
-Для сетевого повтора используйте тот же вход и UUID. Для изменённых байтов требуется новый план. Сохраните `data.id` установки и `data.revision`. Состояние можно перечитать через `extension list`. Для `extension disable` и `extension rollback` передайте через `--input` JSON с полями `extension_id`, `expected_revision` и новым `idempotency_key`. Отключение останавливает новые эффекты. Откат возвращает ранее одобренную совместимую версию. Решения по предложениям остаются в истории.
+Для сетевого повтора используйте тот же вход и UUID. Для изменённых байтов требуется новый план. Сохраните `data.id` установки и `data.revision`. Состояние можно перечитать через `extension list`. Для `extension disable` и `extension rollback` передайте через `--input` JSON с полями `extension_id`, `expected_revision` и новым `idempotency_key`. Отключение останавливает новые эффекты. Откат возвращает ранее одобренную совместимую версию. Сравните `previous_requires` и `manifest.requires` в результате `extension list`. Если откат добавит права, заново подтвердите их и передайте весь список `previous_requires` в поле `grants`. После смены версии или отключения прежние токены недействительны. Решения по предложениям остаются в истории.
 
 ## Отдельный процесс
 

@@ -37,19 +37,21 @@ interface Delegate {
   scopes: string[]
 }
 interface AgentWork {
+  suggestions: ExtensionSuggestion[]
   jobs: Assignment[]
   proposals: Proposal[]
 }
 let agentWork: AgentWork
 async function getDelegation(t: Task): Promise<AgentWork> {
-  if (t.archived) return { jobs: [], proposals: [] }
+  if (t.archived) return { jobs: [], proposals: [], suggestions: [] }
   const p = projectBase(),
     query = '?task_id=' + enc(t.id)
-  const [jobs, proposals] = await Promise.all([
+  const [jobs, proposals, suggestions] = await Promise.all([
     items<Assignment>(p + '/assignments' + query),
     items<Proposal>(p + '/proposals' + query),
+    items<ExtensionSuggestion>(taskPath(t.id) + '/suggestions'),
   ])
-  return { jobs, proposals }
+  return { jobs, proposals, suggestions }
 }
 const assignmentStates = {
   queued: 'В очереди',
@@ -96,8 +98,11 @@ function proposalCard(p: Proposal, edit: boolean) {
 }
 function agentPane(t: Task) {
   const edit = writable() && !t.archived
-  if (!edit && !agentWork.jobs.length) return ''
-  return `<section class="agents">
+  const offers = extensionSuggestions(t, agentWork.suggestions)
+  if (!edit && !agentWork.jobs.length) return offers
+  return (
+    offers +
+    `<section class="agents">
   <div class="row">${icon('ai')}<b class="grow">ИИ-агенты</b>
   <button class="plain" data-action="reloadAgents" aria-label="Обновить поручения">${icon('refresh')}</button>
   ${edit ? '<button data-action="delegate">Поручить</button>' : ''}</div>
@@ -120,6 +125,7 @@ function agentPane(t: Task) {
     )
     .join('')}
  </section>`
+  )
 }
 async function delegateDialog(goal = '') {
   const agents = await items<Delegate>(projectBase() + '/agents')

@@ -44,6 +44,7 @@ interface Task extends Summary {
   labels?: string[]
   start_date?: string | null
   due_date?: string | null
+  old_keys?: string[]
   blocked_by_ids?: string[]
   estimate?: number
   version?: string
@@ -108,6 +109,9 @@ const messages: Record<string, string> = {
   qa_required: 'Для завершения нужна проверка QA.',
   busy: 'Сервер занят. Повторите запрос позже.',
   payload_too_large: 'Размер файла или текста превышает ограничение.',
+  import_changed:
+    'Файл или настройки отличаются от проверенных. Выберите исходный файл или начните новую проверку.',
+  import_stale: 'После проверки карточка изменилась. Перепроверьте файл перед переносом.',
   blocked: 'Сначала снимите блокировки.',
   archived: 'Архив доступен только для чтения.',
   last_owner: 'Передайте права владельца другому участнику.',

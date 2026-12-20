@@ -27,7 +27,8 @@ const FIELDS: &[&str] = &[
 // Resolve keys within this project; never fall back to a global lookup.
 pub(super) fn resolve(ctx: &Request, key: &str) -> Result<String> {
     Ok(ctx.db.query_row(
-        "SELECT id FROM tasks WHERE project=? AND (id=? OR key=?)",
+        "SELECT id FROM tasks WHERE project=?1 AND (id=?2 OR key=?3)
+         UNION ALL SELECT task FROM import_aliases WHERE project=?1 AND alias=?3 LIMIT 1",
         params![ctx.project, key, key.to_ascii_uppercase()],
         |r| r.get(0),
     )?)
@@ -209,30 +210,51 @@ fn fields(ctx: &Request, old: Option<&Value>) -> Result<Value> {
 }
 
 pub(super) fn create(ctx: &Request) -> Result<Value> {
+    create_with_id(ctx, &uid(), &std::collections::HashSet::new())
+}
+
+pub(super) fn create_with_id(
+    ctx: &Request,
+    id: &str,
+    reserved: &std::collections::HashSet<&str>,
+) -> Result<Value> {
     let f = fields(ctx, None)?;
     let kind = ctx.input["type"].as_str().unwrap_or("task").trim();
-    let (key, num) = ctx.db.query_row(
-        "UPDATE projects SET next_num=next_num+1 WHERE id=? RETURNING key,next_num-1",
-        [ctx.project],
-        |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)),
-    )?;
-    let id = uid();
+    // A project may share its prefix with the old Jira installation. Do
+    // not allocate a native key that would steal a historical alias.
+    let (key, num) = loop {
+        let (prefix, num) = ctx.db.query_row(
+            "UPDATE projects SET next_num=next_num+1 WHERE id=? RETURNING key,next_num-1",
+            [ctx.project],
+            |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)),
+        )?;
+        let key = format!("{prefix}-{num}");
+        if !reserved.contains(key.as_str())
+            && !ctx.db.query_row(
+                "SELECT EXISTS(SELECT 1 FROM import_aliases WHERE project=? AND alias=?)",
+                params![ctx.project, key],
+                |r| r.get::<_, bool>(0),
+            )?
+        {
+            break (key, num);
+        }
+    };
     ctx.db.execute(
         "INSERT INTO tasks(id,project,key,number,kind,status,revision,archived,parent,fields)
         VALUES(?,?,?,?,?,'todo',1,0,?,?)",
         params![
             id,
             ctx.project,
-            format!("{key}-{num}"),
+            key,
             num,
             kind,
             f["parent_id"].as_str(),
             f.to_string()
         ],
     )?;
-    let t = load(ctx, &id)?;
+    let t = load(ctx, id)?;
     planning::on_task(ctx, &t)?;
-    ctx.audit(Some(&id), json!({"after":t}))?;
+    ctx.audit(Some(id), json!({"after":t}))?;
     Ok(t)
 }
 
@@ -528,6 +550,12 @@ fn attachment(ctx: &Request, id: &str) -> Result<Value> {
 
 fn detail(ctx: &Request, id: &str, mut t: Value) -> Result<Value> {
     let args = [ctx.project, id];
+    t["old_keys"] = json!(
+        ctx.db
+            .prepare("SELECT alias FROM import_aliases WHERE project=? AND task=? ORDER BY alias")?
+            .query_map(args, |r| r.get::<_, String>(0))?
+            .collect::<rusqlite::Result<Vec<_>>>()?
+    );
     t["links"] = Value::Array(list_links(ctx, id)?);
     t["comments"] = Value::Array(
         ctx.db

@@ -67,7 +67,7 @@ fn upgrade_preserves_data_and_idempotency() {
     assert_eq!(
         db.query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0))
             .unwrap(),
-        3
+        4
     );
 }
 
@@ -235,4 +235,37 @@ fn v2_and_interrupted_reconciliation_keep_their_checkpoints() {
             .unwrap()["items"],
         json!([])
     );
+}
+
+#[test]
+fn upgrade_v3_twice_preserves_project_and_grants_no_extensions() {
+    let (dir, db) = legacy();
+    for sql in [
+        include_str!("../src/planning.sql"),
+        include_str!("../src/delegation.sql"),
+        include_str!("../src/feed.sql"),
+        include_str!("../src/evidence.sql"),
+        include_str!("../src/quality.sql"),
+    ] {
+        db.execute_batch(sql).unwrap();
+    }
+    db.pragma_update(None, "user_version", 3).unwrap();
+    for _ in 0..2 {
+        let store = Store::open(dir.path()).unwrap();
+        assert_eq!(
+            db.pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0))
+                .unwrap(),
+            4
+        );
+        let empty = store
+            .call("extension.list", "legacy", json!({"project_id":"p"}))
+            .unwrap();
+        assert_eq!(empty["items"], json!([]));
+        assert_eq!(
+            db.query_row("SELECT key FROM tasks WHERE id='t'", [], |r| r
+                .get::<_, String>(0))
+                .unwrap(),
+            "SEA-1"
+        );
+    }
 }

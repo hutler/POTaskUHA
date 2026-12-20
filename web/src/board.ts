@@ -102,6 +102,8 @@ function projectView(name: string) {
   if (currentPage === 'versions') return heading + versionsView()
   if (currentPage === 'inbox') return heading + inboxView()
   if (currentPage === 'incidents') return heading + incidentsView()
+  if (project?.role === 'owner' && adminPage())
+    return heading + (currentPage === 'imports' ? jiraView() : extensionView())
   return heading + renderPeople()
 }
 function teamSelector() {

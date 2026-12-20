@@ -50,6 +50,11 @@ function startLive() {
       try {
         await checkAccess()
         if (source !== feed || busy) return
+        // Keep local CSV and package selection intact during unrelated project events.
+        if (adminPage() && !detail) {
+          disconnected(false)
+          return
+        }
         const base = projectBase(),
           page = currentPage
         const { plan, inbox, rows: all, people, groups, incidents } = await readProject(base)

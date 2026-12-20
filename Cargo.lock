@@ -437,6 +437,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "csv"
+version = "1.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "52cd9d68cf7efc6ddfaaee42e7288d3a99d613d4b50f76ce9827ae0c6e14f938"
+dependencies = [
+ "csv-core",
+ "itoa",
+ "ryu",
+ "serde_core",
+]
+
+[[package]]
+name = "csv-core"
+version = "0.1.13"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "704a3c26996a80471189265814dbc2c257598b96b8a7feae2d31ace646bb9782"
+dependencies = [
+ "memchr",
+]
+
+[[package]]
 name = "data-encoding"
 version = "2.11.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1253,7 +1274,7 @@ dependencies = [
 
 [[package]]
 name = "potask"
-version = "0.6.0"
+version = "0.8.0"
 dependencies = [
  "axum",
  "axum-server",
@@ -1273,7 +1294,7 @@ dependencies = [
 
 [[package]]
 name = "potask-connectors"
-version = "0.6.0"
+version = "0.8.0"
 dependencies = [
  "chrono",
  "serde",
@@ -1284,11 +1305,11 @@ dependencies = [
 
 [[package]]
 name = "potask-domain"
-version = "0.6.0"
+version = "0.8.0"
 
 [[package]]
 name = "potask-ops"
-version = "0.6.0"
+version = "0.8.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -1296,17 +1317,19 @@ dependencies = [
 
 [[package]]
 name = "potask-store"
-version = "0.6.0"
+version = "0.8.0"
 dependencies = [
  "argon2",
  "base64 0.22.1",
  "chrono",
+ "csv",
  "image",
  "potask-connectors",
  "potask-domain",
  "potask-ops",
  "rand 0.8.8",
  "rusqlite",
+ "serde",
  "serde_json",
  "sha2",
  "tempfile",

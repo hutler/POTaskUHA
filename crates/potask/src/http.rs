@@ -94,8 +94,30 @@ async fn execute(server: Server, req: Request, id: &str) -> Result<Response> {
         .ok_or_else(|| Fault::new("not_found", "Операция не найдена"))?;
     let h = &parts.headers;
     let (token, browser) = session(h, parts.uri.authority().map(|a| a.as_str()), op)?;
+    static IMPORT: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
+    let _upload = if op.writes() && op.name.starts_with("import.") {
+        let store = server.store.clone();
+        let credential = token.clone();
+        let project = input
+            .get("project_id")
+            .and_then(Value::as_str)
+            .ok_or_else(internal)?
+            .to_owned();
+        tokio::task::spawn_blocking(move || store.authorize_import(&credential, &project))
+            .await
+            .map_err(|_| internal())?
+            .map_err(storage)?;
+        Some(IMPORT.acquire().await.map_err(|_| internal())?)
+    } else {
+        None
+    };
     if op.writes() {
-        let max = if op.name == "attachment.add" {
+        let max = if op.name.starts_with("import.") {
+            // Worst-case JSON quoting for an operator-supplied 50 MiB CSV.
+            301 * 1024 * 1024
+        } else if op.name.starts_with("extension.") {
+            512 * 1024
+        } else if op.name == "attachment.add" {
             36 * 1024 * 1024
         } else {
             256 * 1024

@@ -4,8 +4,10 @@ mod account;
 mod delegation;
 mod error;
 mod evidence;
+mod extensions;
 mod feed;
 mod files;
+mod imports;
 mod planning;
 mod quality;
 mod sync;
@@ -88,11 +90,16 @@ impl Request<'_> {
     }
 }
 
+fn admin(db: &Connection) -> Result<()> {
+    db.execute_batch(include_str!("imports.sql"))?;
+    db.execute_batch(include_str!("extensions.sql"))?;
+    db.pragma_update(None, "user_version", 4)?;
+    Ok(())
+}
 fn integrate(db: &Connection) -> Result<()> {
     db.execute_batch(include_str!("evidence.sql"))?;
     db.execute_batch(include_str!("quality.sql"))?;
-    db.pragma_update(None, "user_version", 3)?;
-    Ok(())
+    admin(db)
 }
 fn migrate(db: &Connection) -> Result<()> {
     db.execute_batch(include_str!("planning.sql"))?;
@@ -119,7 +126,7 @@ impl Store {
         let mut db = connect(root, false)?;
         let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let version: i64 = tx.pragma_query_value(None, "user_version", |row| row.get(0))?;
-        if !matches!(version, 1..=3) {
+        if !matches!(version, 1..=4) {
             return Err(Error::new(
                 "unsupported_version",
                 "Несовместимая версия хранилища.",
@@ -169,7 +176,9 @@ impl Store {
             migrate(&tx)?;
         } else if v == 2 {
             integrate(&tx)?;
-        } else if v != 3 {
+        } else if v == 3 {
+            admin(&tx)?;
+        } else if v != 4 {
             return Err(Error::new(
                 "unsupported_version",
                 "Несовместимая версия хранилища.",
@@ -192,6 +201,16 @@ impl Store {
             writer: Arc::default(),
             quota,
         })
+    }
+
+    // Check access before buffering a CSV. call() checks again inside the transaction.
+    pub fn authorize_import(&self, token: &str, project: &str) -> Result<()> {
+        let db = connect(&self.root, false)?;
+        let actor = account::authenticate(&db, token, project)?;
+        if !actor.allows("import.plan") {
+            return Err(Error::forbidden());
+        }
+        Ok(())
     }
 
     pub fn call(&self, op: &str, token: &str, input: Value) -> Result<Value> {
@@ -240,7 +259,14 @@ impl Store {
 
 impl Request<'_> {
     fn dispatch(&self) -> Result<Value> {
-        if self.op.starts_with("incident.") || self.op.starts_with("qa.") {
+        if self.op.starts_with("import.") {
+            imports::execute(self)
+        } else if self.op.starts_with("extension.")
+            || self.op.starts_with("delivery.")
+            || self.op.starts_with("suggestion.")
+        {
+            extensions::execute(self)
+        } else if self.op.starts_with("incident.") || self.op.starts_with("qa.") {
             quality::execute(self)
         } else if matches!(
             self.op,
@@ -280,11 +306,17 @@ impl Request<'_> {
         if Uuid::parse_str(key).is_err() {
             return Err(Error::invalid("Idempotency-Key должен быть UUID."));
         }
-        let mut data = self.input.clone();
-        if let Some(fields) = data.as_object_mut() {
-            fields.remove("request_id");
-        }
-        let fingerprint = digest(&data.to_string());
+        // Keep canonical v1 JSON ordering without copying or escaping a large CSV twice.
+        let fields: std::collections::BTreeMap<_, _> = self
+            .input
+            .as_object()
+            .ok_or_else(Error::internal)?
+            .iter()
+            .filter(|(k, _)| k.as_str() != "request_id")
+            .collect();
+        let mut hash = Sha256::new();
+        serde_json::to_writer(&mut hash, &fields)?;
+        let fingerprint = format!("{:x}", hash.finalize());
         // Keep the v1 tuple unchanged for retries across a schema upgrade.
         // Only path parameters identify the target. An alternative destination
         // sprint or designated agent must conflict on reuse of the same key.
@@ -305,6 +337,10 @@ impl Request<'_> {
             "assignment_id",
             "proposal_id",
             "incident_id",
+            "plan_id",
+            "extension_id",
+            "event_id",
+            "suggestion_id",
         ] {
             if let Some(value) = path_id(field) {
                 target.push(Some(value));
@@ -324,6 +360,9 @@ impl Request<'_> {
                 ));
             }
             let saved: Value = serde_json::from_str(&response)?;
+            if matches!(self.op, "delivery.propose" | "suggestion.decide") {
+                extensions::authorize_replay(self, &saved)?;
+            }
             if self.op == "evidence.link"
                 && !evidence::visible(self, text(&saved["source"], "instance")?)?
             {

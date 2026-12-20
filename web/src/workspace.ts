@@ -8,6 +8,8 @@ async function selectSaved(id: string) {
 }
 async function workspaceAction(action: string, id: string) {
   const base = projectBase()
+  if (action.startsWith('jira')) return jiraAction(action, id)
+  if (action.startsWith('ext')) return extensionAction(action, id)
   switch (action) {
     case 'triage':
       triageFilter = id
@@ -117,6 +119,8 @@ async function workspaceSubmit(form: HTMLFormElement) {
       .filter(([, v]) => v)
       .map(([k, v]) => [k, String(v)]),
   )
+  if (f.form?.startsWith('jira')) return jiraSubmit(form)
+  if (f.form?.startsWith('ext')) return extensionSubmit(form)
   switch (f.form) {
     case 'search':
       resetView(true)

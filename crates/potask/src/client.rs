@@ -140,7 +140,7 @@ pub async fn cli(args: &Args, op: &Operation, request_id: &str) -> Result<Value>
     }
     let secret = matches!(
         op.name.as_str(),
-        "auth.login" | "auth.activate" | "agent.create" | "member.add"
+        "auth.login" | "auth.activate" | "agent.create" | "member.add" | "extension.token"
     );
     let file = op.name == "attachment.get";
     if (file || secret) && args.out.is_none() {

@@ -3,7 +3,7 @@ use argon2::{Argon2, PasswordHash, PasswordHasher, PasswordVerifier, password_ha
 use potask_domain::{AGENT_OPERATIONS, ROLES, may_use, valid_key};
 use rand::{RngCore, rngs::OsRng};
 
-fn secret() -> String {
+pub(super) fn secret() -> String {
     let mut bytes = [0u8; 32];
     OsRng.fill_bytes(&mut bytes);
     use base64::Engine;
@@ -116,6 +116,14 @@ pub(super) struct Actor {
 
 impl Actor {
     pub fn allows(&self, op: &str) -> bool {
+        if self.scopes.iter().any(|s| s == "delivery.list") {
+            return self.owner.is_some()
+                && self.role == "owner"
+                && matches!(
+                    op,
+                    "delivery.list" | "delivery.propose" | "capabilities" | "whoami"
+                );
+        }
         match op {
             "whoami" | "capabilities" | "project.list" => true,
             "project.create" => self.admin,

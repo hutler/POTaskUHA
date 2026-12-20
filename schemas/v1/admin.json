@@ -1,0 +1,137 @@
+[
+  {
+    "name": "import.plan",
+    "method": "POST",
+    "path": "/projects/{project_id}/imports/plan",
+    "mcp": false,
+    "output": "import",
+    "fields": [
+      "source",
+      "csv",
+      "mapping"
+    ]
+  },
+  {
+    "name": "import.apply",
+    "method": "POST",
+    "path": "/projects/{project_id}/imports/{plan_id}/apply",
+    "mcp": false,
+    "output": "import",
+    "fields": [
+      "source",
+      "csv",
+      "mapping",
+      "confirmation",
+      "limit?"
+    ]
+  },
+  {
+    "name": "import.get",
+    "method": "GET",
+    "path": "/projects/{project_id}/imports/{plan_id}",
+    "mcp": false,
+    "output": "import",
+    "fields": []
+  },
+  {
+    "name": "extension.list",
+    "method": "GET",
+    "path": "/projects/{project_id}/extensions",
+    "mcp": false,
+    "output": "list",
+    "fields": []
+  },
+  {
+    "name": "extension.plan",
+    "method": "POST",
+    "path": "/projects/{project_id}/extensions/plan",
+    "mcp": false,
+    "output": "plan",
+    "fields": [
+      "package_json"
+    ]
+  },
+  {
+    "name": "extension.apply",
+    "method": "POST",
+    "path": "/projects/{project_id}/extensions/{plan_id}/apply",
+    "mcp": false,
+    "output": "extension",
+    "fields": [
+      "package_json",
+      "sha256",
+      "grants"
+    ]
+  },
+  {
+    "name": "extension.disable",
+    "method": "POST",
+    "path": "/projects/{project_id}/extensions/{extension_id}/disable",
+    "mcp": false,
+    "output": "extension",
+    "fields": [
+      "expected_revision"
+    ]
+  },
+  {
+    "name": "extension.rollback",
+    "method": "POST",
+    "path": "/projects/{project_id}/extensions/{extension_id}/rollback",
+    "mcp": false,
+    "output": "extension",
+    "fields": [
+      "expected_revision",
+      "grants?"
+    ]
+  },
+  {
+    "name": "extension.token",
+    "method": "POST",
+    "path": "/projects/{project_id}/extensions/{extension_id}/token",
+    "mcp": false,
+    "output": "agent",
+    "fields": [
+      "expected_revision",
+      "ttl_seconds?"
+    ]
+  },
+  {
+    "name": "delivery.list",
+    "method": "GET",
+    "path": "/projects/{project_id}/deliveries",
+    "mcp": false,
+    "output": "list",
+    "fields": [
+      "since?"
+    ]
+  },
+  {
+    "name": "delivery.propose",
+    "method": "POST",
+    "path": "/projects/{project_id}/deliveries/{event_id}/proposal",
+    "mcp": false,
+    "output": "suggestion",
+    "fields": [
+      "text"
+    ]
+  },
+  {
+    "name": "suggestion.list",
+    "method": "GET",
+    "path": "/projects/{project_id}/tasks/{task_id}/suggestions",
+    "mcp": false,
+    "output": "list",
+    "fields": []
+  },
+  {
+    "name": "suggestion.decide",
+    "method": "POST",
+    "path": "/projects/{project_id}/suggestions/{suggestion_id}/decision",
+    "mcp": false,
+    "output": "suggestion",
+    "fields": [
+      "expected_revision",
+      "decision"
+    ]
+  }
+]

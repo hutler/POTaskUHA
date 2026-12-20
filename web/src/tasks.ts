@@ -32,8 +32,14 @@ async function openTask(key: string) {
   const path = taskPath(key)
   const [t, events] = await Promise.all([request<TaskView>(path), items<Activity>(path + '/history')])
   if (stamp !== sessionEpoch) return
-  const [work, review] = await Promise.all([getDelegation(t), inspectTask(t)])
+  // A report may outlive the board snapshot. Refresh relation choices before opening a newly imported task.
+  const [work, review, snapshot] = await Promise.all([
+    getDelegation(t),
+    inspectTask(t),
+    adminPage() && !detail ? readProject(projectBase(), true) : null,
+  ])
   if (stamp !== sessionEpoch) return
+  if (snapshot) tasks = snapshot.rows
   agentWork = work
   inspection = review
   detail = t
@@ -123,6 +129,8 @@ function historyView(events: Activity[]) {
     'assignment.renew': 'Продление аренды',
     'proposal.create': 'Предложение агента',
     'proposal.decide': 'Решение по предложению',
+    'import.apply': 'Перенос из Jira',
+    'suggestion.decide': 'Решение по предложению расширения',
     'qa.select': 'Выбор пакета QA',
     'qa.verdict': 'Вердикт QA',
     'incident.resolve': 'Связь с группой Shnir',
@@ -197,6 +205,7 @@ function renderDetail(t: TaskView, events: Activity[]) {
     `${taskBadge(t)} <span class="subtle">${x(types[t.type])} · v${t.revision}</span>`,
     `
     <h1>${x(t.title)}</h1>
+    ${t.old_keys?.length ? `<p class="old-keys">Ключи Jira · ${t.old_keys.map(x).join(', ')}</p>` : ''}
     ${edit ? transitions(t) : statusBadge(t)}
     ${t.blocked ? `<p class="warning">${icon('stop')} ${x(t.block_reason || 'Есть незавершённые зависимости')}</p>` : ''}
     <div id="updateNotice" hidden><button data-action="reloadAgents">Данные изменились · Обновить карточку</button></div>

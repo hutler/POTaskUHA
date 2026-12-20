@@ -40,6 +40,7 @@ function clearProject() {
   resetView()
   clearPanel()
   drafts.clear()
+  clearAdmin()
   triage = null
   inspection = { qa: null, evidence: null }
   triageFilter = 'all'
@@ -108,7 +109,14 @@ async function reload() {
   if (stamp !== sessionEpoch) return
   const [projectKey, key] = getRoute()
   const selected = visible.find((p) => p.key === projectKey) || (projectKey ? null : visible[0])
-  if (!project || project.id !== selected?.id || me?.user_id !== user.user_id) clearProject()
+  if (
+    !project ||
+    project.id !== selected?.id ||
+    project.role !== selected.role ||
+    project.archived !== selected.archived ||
+    me?.user_id !== user.user_id
+  )
+    clearProject()
   me = user
   projects = visible
   project = selected ?? null
@@ -123,9 +131,9 @@ async function reload() {
     if (projectKey) one('.error').textContent = 'Проект не найден или недоступен.'
   }
 }
-async function readProject(base: string) {
+async function readProject(base: string, allTasks = !adminPage() || !!detail) {
   try {
-    return await readProjectPages(base)
+    return await readProjectPages(base, allTasks)
   } catch (error) {
     // A concurrent edit can invalidate any cursor. Discard all partial pages before retrying once.
     if (!(
@@ -135,10 +143,10 @@ async function readProject(base: string) {
       projectBase() === base
     ))
       throw error
-    return readProjectPages(base)
+    return readProjectPages(base, allTasks)
   }
 }
-async function readProjectPages(base: string) {
+async function readProjectPages(base: string, allTasks: boolean) {
   // Unfiltered pages feed the backlog, relation picker and sprint placement. Reuse an unfiltered board.
   const query = boardQuery()
   const filtered = Object.keys(query).length > 0
@@ -155,7 +163,7 @@ async function readProjectPages(base: string) {
   const first = full || plan.board
   const rows = [...first.items]
   let cursor = first.next_cursor
-  while (cursor) {
+  while (cursor && allTasks) {
     const page = await request<BoardData>(
       base +
         '/board?limit=100' +
@@ -171,7 +179,12 @@ async function readProjectPages(base: string) {
 async function loadProject() {
   const stamp = sessionEpoch,
     base = projectBase()
-  const data = await readProject(base)
+  const [data, installed] = await Promise.all([
+    readProject(base),
+    currentPage === 'extensions' && project?.role === 'owner'
+      ? items<InstalledExtension>(base + '/extensions')
+      : null,
+  ])
   if (stamp !== sessionEpoch || !project || base !== projectBase()) return
   ;({
     groups: teams,
@@ -181,6 +194,7 @@ async function loadProject() {
     rows: tasks,
     incidents: triage,
   } = data)
+  if (installed) installedExtensions = installed
   if (!teams.some((t) => t.id === teamId)) teamId = ''
   renderApp()
   startLive()
@@ -233,11 +247,14 @@ function renderApp() {
     ['review', 'Проверка QA', 'qa'],
     ['archive', 'Архив', 'archive'],
     ['people', 'Команда', 'team'],
+    ['imports', 'Импорт Jira', 'import'],
+    ['extensions', 'Расширения', 'plugins'],
   ] as const
   const name = pages.find(([k]) => k === currentPage)![1]
   const available = Object.fromEntries(projects.map((p) => [p.key, p.name + (p.archived ? ' · Архив' : '')]))
   const menu = project
     ? pages
+        .filter(([id]) => !adminPage(id) || project?.role === 'owner')
         .map(
           ([key, label, svg]) =>
             `${key === 'assigned' ? '<small>Быстрые фильтры</small>' : key === 'archive' ? '<hr>' : ''}<button data-action="navigate" data-id="${key}" ${key === currentPage ? 'aria-current="page"' : ''}>${icon(svg)}${label}${key === 'inbox' && notifications.unread ? `<span class="counter">${notifications.unread}</span>` : ''}</button>`,
@@ -260,7 +277,7 @@ function renderApp() {
         <div class="crumb grow">${project ? x(project.key) + ' <i>/</i> ' + name : 'Проекты'}</div>
         ${project ? `<form data-form="search" class="search">${icon('search')}<input id="query" name="q" type="search" placeholder="Поиск задач" aria-label="Поиск по проекту" value="${x(filters.q)}"><kbd>/</kbd></form>` : ''}
         <button class="plain" data-action="refresh" title="Обновить" aria-label="Обновить">${icon('refresh')}</button>
-        ${writable() && currentPage !== 'people' ? `<button data-action="create" class="accent">${icon('add')}Создать</button>` : ''}
+        ${writable() && !adminPage() && currentPage !== 'people' ? `<button data-action="create" class="accent">${icon('add')}Создать</button>` : ''}
       </header>
       <section id="content">${errBox}<div id="offline" role="status">${offline ? offlineText : ''}</div>
         ${

@@ -27,7 +27,15 @@ jobs:
       - run: node tests/ux-board.mjs
       - run: node tests/ux-quality.mjs
       - run: node tests/ux-gantt.mjs
+      - run: node tests/ux-admin.mjs
       - run: node tests/observe.mjs
+      - run: node sdk/sdk.mjs bundle target/potask-sdk-0.8.0.zip
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Linux'
+        with:
+          name: potask-sdk-0.8.0
+          path: target/potask-sdk-0.8.0.zip
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: always()
         with:
