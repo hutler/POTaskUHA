@@ -1274,6 +1274,13 @@ dependencies = [
 [[package]]
 name = "potask-connectors"
 version = "0.4.0"
+dependencies = [
+ "chrono",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+]
 
 [[package]]
 name = "potask-domain"
