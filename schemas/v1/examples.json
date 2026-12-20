@@ -1,0 +1,57 @@
+{
+  "whoami": {
+    "input": {},
+    "response": {
+      "schema_version": 1,
+      "request_id": "r1",
+      "data": {
+        "user_id": "u1",
+        "username": "Tide helper",
+        "kind": "agent",
+        "admin": false,
+        "owner_id": "u0"
+      }
+    }
+  },
+  "task.get": {
+    "input": {
+      "project_id": "p1",
+      "task_id": "TIDE-142"
+    },
+    "response": {
+      "schema_version": 1,
+      "request_id": "r2",
+      "data": {
+        "id": "t142",
+        "key": "TIDE-142",
+        "revision": 8,
+        "title": "Вылет при загрузке маяка",
+        "type": "bug",
+        "status": "in_review",
+        "priority": "high",
+        "archived": false,
+        "blocked": false,
+        "comments": [],
+        "children": [],
+        "links": [],
+        "attachments": []
+      }
+    }
+  },
+  "denied": {
+    "schema_version": 1,
+    "request_id": "r3",
+    "error": {
+      "code": "forbidden",
+      "message": "Недостаточно прав."
+    }
+  },
+  "candidate": {
+    "project": "TIDE",
+    "task_key": "TIDE-142",
+    "run": "842",
+    "attempt": "2",
+    "platform": "win64",
+    "sha256": "6c1000000000000000000000000000000000000000000000000000000000a28d"
+  }
+}

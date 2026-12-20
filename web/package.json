@@ -1,0 +1,17 @@
+{
+  "name": "potask-web",
+  "private": true,
+  "license": "MIT",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "tsc && node build.mjs",
+    "test": "node --test ../tests/tide.test.mjs",
+    "test:ux": "node ../tests/ux-prototype.mjs"
+  },
+  "devDependencies": {
+    "playwright-core": "1.66.1",
+    "typescript": "5.9.3"
+  }
+}

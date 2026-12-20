@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Tide · POTaskUHA</title>
+    <link rel="stylesheet" href="style.css" />
+    <script defer src="art.js"></script>
+    <script defer src="board.js"></script>
+  </head>
+  <body>
+    <aside id="rail">
+      <div class="brand">
+        <svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true">
+          <path fill="#ff8458" d="M1 4h28l-5 8H12l-4 7H1z" />
+          <path fill="#ffbf81" d="M13 15h11l-5 8h-6l-4 6H5z" /></svg
+        >POTaskUHA
+      </div>
+      <div class="cover"><canvas id="coast" width="216" height="116"></canvas><strong>Tide</strong></div>
+      <nav id="nav" aria-label="Проект"></nav>
+      <div class="bottom">
+        <button id="restart">Сбросить демо</button>
+        <div class="profile" id="profile"></div>
+      </div>
+    </aside>
+    <main>
+      <header>
+        <button id="menu" aria-label="Меню"></button>
+        <span class="crumb">Tide <span> / </span> <b id="page"></b></span>
+        <label class="search" id="lookup"
+          ><input id="query" type="search" placeholder="Поиск задач" aria-label="Поиск задач" /><kbd
+            >/</kbd
+          ></label
+        >
+        <button id="create" class="primary">Создать</button>
+      </header>
+      <section>
+        <div id="heading"></div>
+        <div id="toolbar"></div>
+        <div id="content"></div>
+      </section>
+    </main>
+    <dialog id="panel" aria-label="Карточка"></dialog>
+    <div id="toast" role="status"></div>
+  </body>
+</html>

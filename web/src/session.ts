@@ -1,0 +1,284 @@
+const sessionChannel = new BroadcastChannel('potask-session')
+let me: User | null = null,
+  projects: Project[] = [],
+  project: Project | null = null
+let teams: Team[] = [],
+  members: Member[] = [],
+  tasks: Task[] = []
+let teamId = '',
+  currentPage = 'tasks',
+  busy = false,
+  sessionEpoch = 0
+let returnFocus: HTMLElement | null = null
+const projectBase = () => '/projects/' + enc(project!.id)
+const taskPath = (id: string) => projectBase() + '/tasks/' + enc(id)
+const writable = () => !!project && !project.archived && project.role !== 'viewer'
+const taskUrl = (key?: string) => (project ? '#/' + enc(project.key) + (key ? '/' + enc(key) : '') : '#/')
+function getRoute() {
+  return location.hash.slice(2).split('/').map(decodeURIComponent)
+}
+function clearPanel() {
+  panel.close()
+  panel.replaceChildren()
+  detail = null
+  if (returnFocus?.isConnected) returnFocus.focus()
+  else if (returnFocus?.dataset.action === 'open') {
+    const key = returnFocus.dataset.id!
+    const origin = Array.from(app.querySelectorAll<HTMLElement>('.task-row')).find(
+      (row) => row.dataset.id === key,
+    )
+    origin?.focus()
+  }
+  returnFocus = null
+}
+function exitPanel() {
+  if (detail) history.replaceState(null, '', taskUrl())
+  clearPanel()
+}
+function clearProject() {
+  clearPanel()
+  drafts.clear()
+  projects = []
+  project = null
+  teamId = ''
+  teams = []
+  members = []
+  tasks = []
+  currentPage = 'tasks'
+  app.replaceChildren()
+  toast.textContent = ''
+}
+function showAuth(activate = false, msg = '') {
+  ++sessionEpoch
+  clearProject()
+  me = null
+  app.innerHTML = `<section class="signin">
+    <article>
+      <div class="hero"><canvas width="432" height="155" id="coast" aria-hidden="true"></canvas>${logo}</div>
+      <form data-form="auth" id="auth">
+        <h1>${activate ? 'Активация доступа' : 'Вход в команду'}</h1>
+        ${errBox}
+        ${activate ? '<label>Код активации<input name="code" type="password" autocomplete="one-time-code" required></label><small>Код выдаёт владелец проекта. При первом запуске возьмите его из файла activation.txt на сервере.</small>' : ''}
+        <label>Имя пользователя<input name="username" autocomplete="username" required minlength="2" maxlength="64"></label>
+        <label>Пароль<input name="password" type="password" required autocomplete="${activate ? 'new' : 'current'}-password" ${activate ? 'minlength="12" maxlength="128" placeholder="Не менее 12 символов"' : ''}></label>
+        <button class="accent">${activate ? 'Активировать' : 'Войти'}</button>
+        <button type="button" class="plain" data-action="${activate ? 'signin' : 'activate'}">${activate ? 'Вернуться ко входу' : 'У меня есть код активации'}</button>
+      </form>
+    </article>
+  </section>`
+  drawCoast(one('#coast'))
+  one('.error').textContent = msg
+  one('input').focus()
+}
+async function auth(form: HTMLFormElement) {
+  const code = val(form, 'code').trim()
+  await send('/auth/' + (code ? 'activate' : 'login'), {
+    username: val(form, 'username').trim(),
+    password: val(form, 'password'),
+    ...(code ? { code } : {}),
+  })
+  sessionChannel.postMessage('changed')
+  await reload()
+}
+async function logout() {
+  await send('/auth/logout', {})
+  sessionChannel.postMessage('changed')
+  history.replaceState(null, '', location.pathname)
+  showAuth()
+}
+sessionChannel.onmessage = () => {
+  showAuth()
+  location.reload()
+}
+window.addEventListener('pageshow', (event) => {
+  if (event.persisted) {
+    showAuth()
+    location.reload()
+  }
+})
+async function reload() {
+  const stamp = sessionEpoch
+  const user = await request<User>('/whoami')
+  const visible = await items<Project>('/projects')
+  if (stamp !== sessionEpoch) return
+  const [projectKey, key] = getRoute()
+  const selected = visible.find((p) => p.key === projectKey) || (projectKey ? null : visible[0])
+  if (!project || project.id !== selected?.id || me?.user_id !== user.user_id) clearProject()
+  me = user
+  projects = visible
+  project = selected ?? null
+  if (project) {
+    await loadProject()
+    if (stamp !== sessionEpoch) return
+    if (!projectKey) history.replaceState(null, '', taskUrl())
+    if (key) await openTask(key)
+    else clearPanel()
+  } else {
+    renderApp()
+    if (projectKey) one('.error').textContent = 'Проект не найден или недоступен.'
+  }
+}
+async function loadProject() {
+  const base = projectBase(),
+    stamp = sessionEpoch
+  const result = await Promise.all([
+    items<Team>(base + '/teams'),
+    items<Member>(base + '/members'),
+    items<Task>(base + '/tasks' + (currentPage === 'archive' ? '?archived=true' : '')),
+  ])
+  if (stamp !== sessionEpoch) return
+  ;[teams, members, tasks] = result
+  if (!teams.some((t) => t.id === teamId)) teamId = ''
+  renderApp()
+}
+async function checkAccess() {
+  if (!me) return
+  const who = await request<User>('/whoami')
+  if (who.user_id !== me?.user_id) {
+    showAuth()
+    await reload()
+    return
+  }
+  const visible = await items<Project>('/projects')
+  const p = visible.find((p) => p.id === project?.id)
+  if (project && (!p || p.role !== project.role || p.archived !== project.archived)) {
+    clearProject()
+    await reload()
+  }
+}
+function goToProject(key: string) {
+  history.pushState(null, '', '#/' + enc(key))
+  clearProject()
+  return reload()
+}
+async function navigate(page: string) {
+  currentPage = page
+  exitPanel()
+  await loadProject()
+}
+function renderApp() {
+  const pages = [
+    ['tasks', 'Задачи', 'list'],
+    ['assigned', 'Мои задачи', 'user'],
+    ['archive', 'Архив', 'archive'],
+    ['people', 'Команда', 'team'],
+  ] as const
+  const name = pages.find(([k]) => k === currentPage)![1]
+  const available = Object.fromEntries(projects.map((p) => [p.key, p.name + (p.archived ? ' · Архив' : '')]))
+  const menu = project
+    ? pages
+        .map(
+          ([key, label, svg]) =>
+            `<button data-action="navigate" data-id="${key}" ${key === currentPage ? 'aria-current="page"' : ''}>${icon(svg)}${label}</button>`,
+        )
+        .join('')
+    : ''
+  app.innerHTML = `<button data-action="menu" class="shade" aria-label="Закрыть меню"></button>
+    <aside id="rail">
+      ${logo}
+      <div class="cover"><canvas id="coast" width="216" height="116" aria-hidden="true"></canvas>
+      ${projects.length ? `<div class="select-project">${icon('more')}<select id="projects" aria-label="Проект">${opts(available, project?.key, project ? undefined : 'Выбрать проект')}</select></div>` : ''}</div>
+      <nav aria-label="Проект">${menu}
+      ${me!.admin ? `<button data-action="project">${icon('add')}Новый проект</button>` : ''}</nav>
+      <div class="profile row">${initials(me!.username)}<div class="grow">${x(me!.username)}<small>${project ? x(roles[project.role]) : 'Нет проекта'}</small></div>
+        <button data-action="logout" title="Выйти" aria-label="Выйти">${icon('logout')}</button>
+      </div>
+    </aside>
+    <div class="workspace">
+      <header class="row"><button id="menu" class="plain" data-action="menu" aria-label="Меню">${icon('menu')}</button>
+        <div class="crumb grow">${project ? x(project.key) + ' <i>/</i> ' + name : 'Проекты'}</div>
+        <button class="plain" data-action="refresh" title="Обновить" aria-label="Обновить">${icon('refresh')}</button>
+        ${writable() && currentPage !== 'people' ? `<button data-action="create" class="accent">${icon('add')}Создать</button>` : ''}
+      </header>
+      <section id="content">${errBox}
+        ${
+          project
+            ? `<div class="heading row">
+          <h1 class="grow">${name}${project.archived ? ' · Только чтение' : ''}</h1>
+          ${currentPage === 'people' ? '' : `<select id="team" aria-label="Команда">${opts(teamMap(), teamId, 'Все команды')}</select>`}
+        </div>${currentPage === 'people' ? renderPeople() : taskList()}`
+            : `<div class="empty"><h2>Выберите проект</h2>${me!.admin ? '<button data-action="project" class="primary">Создать проект</button>' : '<p>Если проекта ещё нет, попросите владельца добавить вас в команду.</p>'}</div>`
+        }
+      </section>
+    </div>`
+  drawCoast(one('#coast'))
+}
+function teamMap() {
+  return Object.fromEntries(teams.map((t) => [t.id, t.name]))
+}
+function memberMap() {
+  return Object.fromEntries(members.map((m) => [m.user_id, m.username]))
+}
+function renderPeople() {
+  const owner = project!.role === 'owner',
+    edit = owner && writable()
+  return `<div class="row wrap">
+    ${(edit || project!.role === 'planner') && writable() ? '<button data-action="team">Создать команду</button>' : ''}
+    ${edit ? '<button data-action="member" class="primary">Добавить участника</button>' : ''}
+  </div>
+  ${teams.length ? `<p class="chips">${teams.map((t) => `<span class="pill">${x(t.name)}</span>`).join('')}</p>` : ''}
+  <section class="list">${members
+    .map(
+      (m) => `<div class="item row">
+    ${initials(m.username)}<div class="grow"><b>${x(m.username)}</b><small>${x(roles[m.role])} · ${x(teamMap()[m.team_id ?? ''] ?? 'Без команды')}</small></div>
+    ${edit ? `<button data-action="member" data-id="${x(m.user_id)}">Изменить</button>` : ''}</div>`,
+    )
+    .join('')}</section>
+  ${owner ? `<button class="plain" data-action="archiveProject">${project!.archived ? 'Восстановить проект' : 'Архивировать проект'}</button>` : ''}`
+}
+function memberDialog(userId?: string) {
+  const m = members.find((u) => u.user_id === userId)
+  modal(
+    m ? 'Доступ участника' : 'Добавить участника',
+    `<form data-form="member">
+    <label>Имя пользователя<input name="username" required minlength="2" maxlength="64" value="${x(m?.username)}" ${m ? 'readonly' : 'autofocus'}></label>
+    <label>Роль<select name="role">${opts(roles, m?.role)}</select></label>
+    <label>Команда<select name="team_id">${opts(teamMap(), m?.team_id, 'Без команды')}</select></label>
+    ${m ? `<button class="danger" data-action="revoke" data-id="${x(m.user_id)}" type="button">Отозвать доступ</button>` : ''}
+    ${saveButtons()}
+  </form>`,
+  )
+}
+function projectDialog(team = false) {
+  modal(
+    team ? 'Новая команда' : 'Новый проект',
+    `<form data-form="${team ? 'team' : 'project'}">
+    <label>Название<input name="name" autofocus required></label>
+    ${team ? '' : '<label>Ключ проекта<input name="key" required placeholder="TIDE" pattern="[a-zA-Z][a-zA-Z0-9]{1,9}"></label><small>2–10 латинских букв и цифр. Первый символ — буква.</small>'}
+    ${saveButtons('Создать')}
+  </form>`,
+  )
+}
+async function handleAdmin(form: HTMLFormElement) {
+  const data = Object.fromEntries(new FormData(form))
+  const base = project ? projectBase() : ''
+  switch (form.dataset.form) {
+    case 'project': {
+      const p = await send<Project>('/projects', { ...data, key: val(form, 'key').trim().toUpperCase() })
+      return goToProject(p.key)
+    }
+    case 'team':
+      await send(base + '/teams', data)
+      break
+    case 'member': {
+      const m = await send<{ code?: string }>(base + '/members', { ...data, team_id: data.team_id || null })
+      if (m.code) {
+        await loadProject()
+        modal(
+          'Код активации',
+          `<p>Передайте код участнику лично. После закрытия окна код больше не показывается.</p><code>${x(m.code)}</code>`,
+        )
+        return
+      }
+      break
+    }
+    case 'revoke':
+      await removeItem(base + '/members/' + enc(form.dataset.id!))
+      break
+    case 'archiveProject':
+      await patch(base, { archived: !project!.archived }, project!.revision)
+      break
+  }
+  clearPanel()
+  await reload()
+}

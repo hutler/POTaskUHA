@@ -1,0 +1,369 @@
+//! Transaction boundary for every project operation. One serialized writer per
+//! process and independent snapshot readers. No network calls in transactions.
+mod account;
+mod error;
+mod files;
+mod tasks;
+
+use chrono::Utc;
+pub use error::{Error, Result};
+use rusqlite::{Connection, OpenFlags, OptionalExtension, TransactionBehavior, params};
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use std::{
+    path::{Path, PathBuf},
+    sync::{Arc, Mutex},
+    time::Duration,
+};
+use uuid::Uuid;
+
+#[derive(Clone)]
+pub struct Store {
+    root: PathBuf,
+    writer: Arc<Mutex<()>>,
+    quota: u64,
+}
+
+fn now() -> i64 {
+    Utc::now().timestamp()
+}
+fn timestamp() -> String {
+    Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
+}
+fn uid() -> String {
+    Uuid::new_v4().to_string()
+}
+fn digest(s: &str) -> String {
+    format!("{:x}", Sha256::digest(s.as_bytes()))
+}
+fn text<'a>(input: &'a Value, k: &str) -> Result<&'a str> {
+    input[k]
+        .as_str()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| Error::invalid(&format!("Укажите {k}.")))
+}
+fn revision(input: &Value, current: i64) -> Result<()> {
+    match input["expected_revision"].as_i64() {
+        None => Err(Error::new(
+            "precondition_required",
+            "Укажите версию объекта.",
+        )),
+        Some(v) if v != current => Err(Error::revision(current)),
+        Some(_) => Ok(()),
+    }
+}
+
+fn connect(root: &Path, create: bool) -> Result<Connection> {
+    let mut flags = OpenFlags::SQLITE_OPEN_READ_WRITE;
+    if create {
+        flags |= OpenFlags::SQLITE_OPEN_CREATE;
+    }
+    let db = Connection::open_with_flags(root.join("potask.db"), flags)?;
+    db.busy_timeout(Duration::from_secs(5))?;
+    db.pragma_update(None, "foreign_keys", true)?;
+    db.pragma_update(None, "synchronous", "FULL")?;
+    Ok(db)
+}
+
+pub(crate) struct Request<'a> {
+    db: &'a Connection,
+    store: &'a Store,
+    actor: account::Actor,
+    project: &'a str,
+    op: &'a str,
+    input: &'a Value,
+}
+impl Request<'_> {
+    fn audit(&self, task: Option<&str>, details: Value) -> Result<()> {
+        self.db.execute("INSERT INTO audit(actor,project,task,action,request_id,created_at,details) VALUES(?,?,?,?,?,?,?)",params![
+        self.actor.id,self.project,task,self.op,self.input["request_id"].as_str().unwrap_or_default(),timestamp(),details.to_string()])?;
+        Ok(())
+    }
+}
+
+fn is_write(op: &str) -> bool {
+    !matches!(
+        op,
+        "whoami"
+            | "capabilities"
+            | "project.list"
+            | "team.list"
+            | "member.list"
+            | "task.list"
+            | "task.get"
+            | "task.history"
+            | "attachment.get"
+    )
+}
+fn allowed_in_archive(op: &str) -> bool {
+    !is_write(op) || matches!(op, "project.update" | "member.revoke" | "agent.revoke")
+}
+
+impl Store {
+    /// Local recovery before first activation only. Never reset an existing
+    /// account, even when the caller can write to the installation directory.
+    pub fn renew_activation(root: &Path, code: &str) -> Result<()> {
+        if code.trim().is_empty() {
+            return Err(Error::invalid("Пустой код активации."));
+        }
+        let mut db = connect(root, false)?;
+        let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let version: i64 = tx.pragma_query_value(None, "user_version", |row| row.get(0))?;
+        if version != 1 {
+            return Err(Error::new(
+                "unsupported_version",
+                "Несовместимая версия хранилища.",
+            ));
+        }
+        if tx.execute(
+            "UPDATE invitations SET digest=?,expires=? WHERE user_id IS NULL AND project IS NULL
+             AND NOT EXISTS(SELECT 1 FROM users)",
+            params![digest(code.trim()), now() + 86400],
+        )? != 1
+        {
+            return Err(Error::new(
+                "forbidden",
+                "Продление возможно только до первой активации владельца.",
+            ));
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    pub fn init(root: &Path, activation: &str) -> Result<()> {
+        if activation.trim().is_empty() {
+            return Err(Error::invalid("Пустой код активации."));
+        }
+        let mut db = connect(root, true)?;
+        db.pragma_update(None, "journal_mode", "WAL")?;
+        let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let v: i64 = tx.pragma_query_value(None, "user_version", |row| row.get(0))?;
+        if v != 0 {
+            return Err(Error::new("already_exists", "Каталог уже инициализирован."));
+        }
+        tx.execute_batch(include_str!("v1.sql"))?;
+        tx.execute(
+            "INSERT INTO invitations(digest,expires) VALUES(?,?)",
+            params![digest(activation.trim()), now() + 86400],
+        )?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    pub fn open(root: &Path) -> Result<Self> {
+        let db = connect(root, false)?;
+        let v: i64 = db.pragma_query_value(None, "user_version", |row| row.get(0))?;
+        if v != 1 {
+            return Err(Error::new(
+                "unsupported_version",
+                "Несовместимая версия хранилища.",
+            ));
+        }
+        let live = db
+            .prepare("SELECT id FROM attachments")?
+            .query_map([], |r| r.get(0))?
+            .collect::<rusqlite::Result<_>>()?;
+        files::cleanup(root, &live)?;
+        let quota = std::env::var("POTASK_PROJECT_QUOTA_BYTES")
+            .ok()
+            .map(|s| s.parse::<u64>())
+            .transpose()
+            .map_err(|_| Error::invalid("Некорректная квота."))?
+            .unwrap_or(1024 * 1024 * 1024);
+        Ok(Self {
+            root: root.to_owned(),
+            writer: Arc::default(),
+            quota,
+        })
+    }
+
+    pub fn call(&self, op: &str, token: &str, input: Value) -> Result<Value> {
+        let write = is_write(op);
+        let mut db = connect(&self.root, false)?;
+        let _guard = if write {
+            Some(self.writer.lock().map_err(|_| Error::internal())?)
+        } else {
+            None
+        };
+        let tx = db.transaction_with_behavior(if write {
+            TransactionBehavior::Immediate
+        } else {
+            TransactionBehavior::Deferred
+        })?;
+        let result = if op.starts_with("auth.") {
+            account::session(&tx, op, token, &input)?
+        } else {
+            let project = input["project_id"].as_str().unwrap_or_default();
+            let actor = account::authenticate(&tx, token, project)?;
+            let ctx = Request {
+                db: &tx,
+                store: self,
+                op,
+                input: &input,
+                actor,
+                project,
+            };
+            if !ctx.actor.allows(op) {
+                return Err(Error::forbidden());
+            }
+            if write {
+                ctx.mutate()?
+            } else {
+                ctx.dispatch()?
+            }
+        };
+        #[cfg(test)]
+        crash_test::stop_at("before");
+        tx.commit()?;
+        #[cfg(test)]
+        crash_test::stop_at("after");
+        Ok(result)
+    }
+}
+
+impl Request<'_> {
+    fn dispatch(&self) -> Result<Value> {
+        if ["task.", "link.", "comment.", "attachment."]
+            .iter()
+            .any(|p| self.op.starts_with(p))
+        {
+            tasks::execute(self)
+        } else {
+            account::execute(self)
+        }
+    }
+
+    fn mutate(&self) -> Result<Value> {
+        let key = text(self.input, "idempotency_key")?;
+        if Uuid::parse_str(key).is_err() {
+            return Err(Error::invalid("Idempotency-Key должен быть UUID."));
+        }
+        let mut data = self.input.clone();
+        if let Some(fields) = data.as_object_mut() {
+            fields.remove("request_id");
+        }
+        let fingerprint = digest(&data.to_string());
+        let target = ["task_id", "comment_id", "link_id", "user_id", "agent_id"]
+            .map(|k| self.input[k].as_str())
+            .to_vec();
+        let target = serde_json::to_string(&target)?;
+        let db = self.db;
+        db.execute("DELETE FROM receipts WHERE created_at < ?", [now() - 86400])?;
+        let prior=db.query_row("SELECT fingerprint,response FROM receipts WHERE actor=? AND project=? AND op=? AND target=? AND key=?",
+        params![self.actor.id,self.project,self.op,target,key],
+        |r|Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?))).optional()?;
+        if let Some((hash, response)) = prior {
+            if hash != fingerprint {
+                return Err(Error::new(
+                    "idempotency_conflict",
+                    "Ключ уже использован для другого запроса.",
+                ));
+            }
+            return Ok(serde_json::from_str(&response)?);
+        }
+        if self.actor.archived && !allowed_in_archive(self.op) {
+            return Err(Error::new("project_archived", "Проект находится в архиве."));
+        }
+        let result = self.dispatch()?;
+        // Credentials are shown on issue only. A receipt must not recover a lost
+        // invitation or an agent key, including after revocation.
+        let mut saved = result.clone();
+        if let Some(object) = saved.as_object_mut()
+            && (object.remove("token").is_some() || object.remove("code").is_some())
+        {
+            object.insert("secret_issued".into(), json!(true));
+        }
+        db.execute("INSERT INTO receipts(actor,project,op,target,key,fingerprint,response,created_at) VALUES(?,?,?,?,?,?,?,?)",params![self.actor.id,self.project,self.op,target,key,fingerprint,saved.to_string(),now()])?;
+        Ok(result)
+    }
+}
+
+#[cfg(test)]
+mod crash_test {
+    use super::*;
+    use std::process::Command;
+
+    const POINT: &str = "POTASK_TEST_STOP_AT_COMMIT";
+    pub(super) fn stop_at(stage: &str) {
+        if std::env::var(POINT).as_deref() == Ok(stage) {
+            // Bypass destructors to leave any uncommitted changes in the WAL.
+            std::process::exit(88);
+        }
+    }
+
+    #[test]
+    fn restart_at_commit() {
+        let input = |project: String| json!({"project_id":project,"title":"Interrupted","idempotency_key":"11223344-1122-4455-8899-aabbccddeeff"});
+        if std::env::var_os(POINT).is_some() {
+            let db = Store::open(&std::env::current_dir().unwrap()).unwrap();
+            db.call(
+                "task.create",
+                &std::env::var("TEST_KEY").unwrap(),
+                input(std::env::var("TEST_PROJECT").unwrap()),
+            )
+            .unwrap();
+            panic!("stop_at was not triggered");
+        }
+        let dir = tempfile::tempdir().unwrap();
+        Store::init(dir.path(), "setup").unwrap();
+        let db = Store::open(dir.path()).unwrap();
+        let login = db
+            .call(
+                "auth.activate",
+                "",
+                json!({"code":"setup","username":"owner","password":"testing-only-password"}),
+            )
+            .unwrap();
+        let token = login["token"].as_str().unwrap();
+        let project = db
+            .call(
+                "project.create",
+                token,
+                json!({"name":"Tide","key":"TIDE","idempotency_key":uid()}),
+            )
+            .unwrap();
+        let id = project["id"].as_str().unwrap();
+        let count =
+            |db: &Connection, sql: &str| db.query_row(sql, [], |r| r.get::<_, usize>(0)).unwrap();
+        for (stage, n) in [("before", 0), ("after", 1)] {
+            let status = Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "crash_test::restart_at_commit"])
+                .current_dir(dir.path())
+                .env(POINT, stage)
+                .env("TEST_PROJECT", id)
+                .env("TEST_KEY", token)
+                .status()
+                .unwrap();
+            assert_eq!(status.code(), Some(88));
+            let conn = connect(dir.path(), false).unwrap();
+            assert_eq!(count(&conn, "SELECT count(*) FROM tasks"), n);
+            assert_eq!(
+                count(
+                    &conn,
+                    "SELECT count(*) FROM audit WHERE action='task.create'"
+                ),
+                n
+            );
+            assert_eq!(
+                count(
+                    &conn,
+                    "SELECT count(*) FROM receipts WHERE op='task.create'"
+                ),
+                n
+            );
+        }
+        let reply = Store::open(dir.path())
+            .unwrap()
+            .call("task.create", token, input(id.into()))
+            .unwrap();
+        assert_eq!(reply["key"], "TIDE-1");
+        assert_eq!(
+            count(
+                &connect(dir.path(), false).unwrap(),
+                "SELECT count(*) FROM tasks"
+            ),
+            1
+        );
+    }
+}

@@ -1,0 +1,301 @@
+[
+  {
+    "name": "whoami",
+    "method": "GET",
+    "path": "/whoami",
+    "mcp": true,
+    "output": "user",
+    "fields": []
+  },
+  {
+    "name": "capabilities",
+    "method": "GET",
+    "path": "/capabilities",
+    "mcp": true,
+    "output": "capabilities",
+    "fields": [
+      "project_id?"
+    ]
+  },
+  {
+    "name": "auth.activate",
+    "method": "POST",
+    "path": "/auth/activate",
+    "mcp": false,
+    "output": "session",
+    "fields": [
+      "code",
+      "username",
+      "password"
+    ]
+  },
+  {
+    "name": "auth.login",
+    "method": "POST",
+    "path": "/auth/login",
+    "mcp": false,
+    "output": "session",
+    "fields": [
+      "username",
+      "password"
+    ]
+  },
+  {
+    "name": "auth.logout",
+    "method": "POST",
+    "path": "/auth/logout",
+    "mcp": false,
+    "output": "ok",
+    "fields": []
+  },
+  {
+    "name": "project.list",
+    "method": "GET",
+    "path": "/projects",
+    "mcp": true,
+    "output": "list",
+    "fields": []
+  },
+  {
+    "name": "project.create",
+    "method": "POST",
+    "path": "/projects",
+    "mcp": false,
+    "output": "project",
+    "fields": [
+      "key",
+      "name"
+    ]
+  },
+  {
+    "name": "project.update",
+    "method": "PATCH",
+    "path": "/projects/{project_id}",
+    "mcp": false,
+    "output": "project",
+    "fields": [
+      "expected_revision",
+      "archived"
+    ]
+  },
+  {
+    "name": "team.list",
+    "method": "GET",
+    "path": "/projects/{project_id}/teams",
+    "mcp": true,
+    "output": "list",
+    "fields": []
+  },
+  {
+    "name": "team.create",
+    "method": "POST",
+    "path": "/projects/{project_id}/teams",
+    "mcp": false,
+    "output": "team",
+    "fields": [
+      "name"
+    ]
+  },
+  {
+    "name": "member.list",
+    "method": "GET",
+    "path": "/projects/{project_id}/members",
+    "mcp": false,
+    "output": "list",
+    "fields": []
+  },
+  {
+    "name": "member.add",
+    "method": "POST",
+    "path": "/projects/{project_id}/members",
+    "mcp": false,
+    "output": "member",
+    "fields": [
+      "username",
+      "role",
+      "team_id?"
+    ]
+  },
+  {
+    "name": "member.revoke",
+    "method": "DELETE",
+    "path": "/projects/{project_id}/members/{user_id}",
+    "mcp": false,
+    "output": "ok",
+    "fields": []
+  },
+  {
+    "name": "agent.create",
+    "method": "POST",
+    "path": "/projects/{project_id}/agents",
+    "mcp": false,
+    "output": "agent",
+    "fields": [
+      "name",
+      "scopes",
+      "ttl_seconds?"
+    ]
+  },
+  {
+    "name": "agent.revoke",
+    "method": "DELETE",
+    "path": "/projects/{project_id}/agents/{agent_id}",
+    "mcp": false,
+    "output": "ok",
+    "fields": []
+  },
+  {
+    "name": "task.list",
+    "method": "GET",
+    "path": "/projects/{project_id}/tasks",
+    "mcp": true,
+    "output": "list",
+    "fields": [
+      "archived?"
+    ]
+  },
+  {
+    "name": "task.create",
+    "method": "POST",
+    "path": "/projects/{project_id}/tasks",
+    "mcp": true,
+    "output": "task",
+    "fields": [
+      "title",
+      "type?",
+      "description?",
+      "priority?",
+      "assignee_id?",
+      "team_id?",
+      "discipline?",
+      "labels?",
+      "due_date?",
+      "estimate?",
+      "version?",
+      "parent_id?",
+      "block_reason?",
+      "platform?",
+      "steps?",
+      "expected?",
+      "actual?",
+      "qa_required?"
+    ]
+  },
+  {
+    "name": "task.get",
+    "method": "GET",
+    "path": "/projects/{project_id}/tasks/{task_id}",
+    "mcp": true,
+    "output": "task",
+    "fields": []
+  },
+  {
+    "name": "task.update",
+    "method": "PATCH",
+    "path": "/projects/{project_id}/tasks/{task_id}",
+    "mcp": true,
+    "output": "task",
+    "fields": [
+      "expected_revision",
+      "title?",
+      "archived?",
+      "description?",
+      "priority?",
+      "assignee_id?",
+      "team_id?",
+      "discipline?",
+      "labels?",
+      "due_date?",
+      "estimate?",
+      "version?",
+      "parent_id?",
+      "block_reason?",
+      "platform?",
+      "steps?",
+      "expected?",
+      "actual?",
+      "qa_required?"
+    ]
+  },
+  {
+    "name": "task.transition",
+    "method": "POST",
+    "path": "/projects/{project_id}/tasks/{task_id}/transitions",
+    "mcp": true,
+    "output": "task",
+    "fields": [
+      "expected_revision",
+      "status",
+      "reason?"
+    ]
+  },
+  {
+    "name": "task.history",
+    "method": "GET",
+    "path": "/projects/{project_id}/tasks/{task_id}/history",
+    "mcp": true,
+    "output": "list",
+    "fields": []
+  },
+  {
+    "name": "link.add",
+    "method": "POST",
+    "path": "/projects/{project_id}/tasks/{task_id}/links",
+    "mcp": true,
+    "output": "link",
+    "fields": [
+      "kind",
+      "target_id"
+    ]
+  },
+  {
+    "name": "link.remove",
+    "method": "DELETE",
+    "path": "/projects/{project_id}/tasks/{task_id}/links/{link_id}",
+    "mcp": true,
+    "output": "ok",
+    "fields": []
+  },
+  {
+    "name": "comment.add",
+    "method": "POST",
+    "path": "/projects/{project_id}/tasks/{task_id}/comments",
+    "mcp": true,
+    "output": "comment",
+    "fields": [
+      "body"
+    ]
+  },
+  {
+    "name": "comment.update",
+    "method": "PATCH",
+    "path": "/projects/{project_id}/tasks/{task_id}/comments/{comment_id}",
+    "mcp": true,
+    "output": "comment",
+    "fields": [
+      "expected_revision",
+      "body"
+    ]
+  },
+  {
+    "name": "attachment.add",
+    "method": "POST",
+    "path": "/projects/{project_id}/tasks/{task_id}/attachments",
+    "mcp": false,
+    "output": "attachment",
+    "fields": [
+      "name",
+      "content_base64"
+    ]
+  },
+  {
+    "name": "attachment.get",
+    "method": "GET",
+    "path": "/projects/{project_id}/tasks/{task_id}/attachments/{attachment_id}",
+    "mcp": false,
+    "output": "file",
+    "fields": [
+      "preview?"
+    ]
+  }
+]

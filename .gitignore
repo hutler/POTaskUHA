@@ -1,0 +1,25 @@
+
+# Beads / Dolt files (added by bd init)
+.dolt/
+*.db
+.beads-credential-key
+.beads/proxieddb/
+*.gate.lock*
+
+/target/
+/web/node_modules/
+/web/dist/
+/.potask/
+/.potaskuha/
+/data/
+*.db-wal
+*.db-shm
+*.sqlite*
+*.pem
+*.key
+*.token
+activation.txt
+serve.lock
+installation.json
+.env
+.env.*

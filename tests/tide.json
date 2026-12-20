@@ -1,0 +1,98 @@
+{
+  "projects": [
+    {
+      "key": "TIDE",
+      "teams": [
+        "gameplay",
+        "world"
+      ]
+    },
+    {
+      "key": "OTHER",
+      "teams": [
+        "other"
+      ]
+    }
+  ],
+  "tasks": [
+    {
+      "key": "TIDE-138",
+      "title": "Собрать освещение у старого маяка",
+      "team": "world",
+      "discipline": "Арт",
+      "status": "in_progress"
+    },
+    {
+      "key": "TIDE-145",
+      "title": "Синхронизировать волны в кооперативе",
+      "team": "gameplay",
+      "status": "in_progress",
+      "block": "Ждём сетевой стенд"
+    },
+    {
+      "key": "TIDE-142",
+      "title": "Вылет при загрузке маяка из сохранения",
+      "team": "gameplay",
+      "status": "in_review",
+      "observed_in": "836",
+      "verify_in": "842",
+      "revision": 8
+    },
+    {
+      "key": "OTHER-142",
+      "title": "Закрыто для TIDE",
+      "team": "other",
+      "status": "todo"
+    }
+  ],
+  "packages": [
+    {
+      "run": "836",
+      "attempt": "1",
+      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "platform": "win64"
+    },
+    {
+      "run": "842",
+      "attempt": "2",
+      "sha256": "6c1000000000000000000000000000000000000000000000000000000000a28d",
+      "platform": "win64"
+    }
+  ],
+  "events": [
+    {
+      "id": "e1",
+      "group": "S-31",
+      "project": "TIDE",
+      "run": "836"
+    },
+    {
+      "id": "e2",
+      "group": "S-31",
+      "project": "TIDE",
+      "run": "836"
+    },
+    {
+      "id": "e1",
+      "group": "S-31",
+      "project": "TIDE",
+      "run": "836"
+    }
+  ],
+  "states": {
+    "empty": {
+      "tasks": []
+    },
+    "unauthorized": {
+      "code": "forbidden",
+      "http": 403
+    },
+    "conflict": {
+      "code": "revision_conflict",
+      "http": 412,
+      "expected_revision": 7,
+      "current_revision": 8,
+      "local_title": "Черновик разработчика"
+    }
+  }
+}

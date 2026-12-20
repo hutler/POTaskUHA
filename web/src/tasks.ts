@@ -1,0 +1,261 @@
+let detail: TaskView | null = null
+const drafts = new Map<string, string>()
+const taskTag = (task: Summary) =>
+  `<a href="${taskUrl(task.key)}" data-action="open" data-id="${x(task.key)}">${x(task.key)} · ${x(task.title)}</a>`
+const taskBadge = (t: Task) =>
+  `<span class="task-key ${x(t.type)}" title="${x(types[t.type])}">${icon(t.type)}${x(t.key)}</span>`
+const statusBadge = (t: Task) => `<span class="pill ${x(t.status)}">${x(statuses[t.status])}</span>`
+const handle = (name: string | undefined) =>
+  name ? `<span class="handle">${initials(name)}${x(name)}</span>` : 'Без исполнителя'
+function taskList() {
+  const shown = tasks.filter(
+    (t) => (!teamId || t.team_id === teamId) && (currentPage !== 'assigned' || t.assignee_id === me?.user_id),
+  )
+  const names = memberMap()
+  return shown.length
+    ? `<div class="list">${shown
+        .map(
+          (t) => `<a href="${taskUrl(t.key)}" class="item task-row" data-action="open" data-id="${x(t.key)}">
+    ${taskBadge(t)}
+    <div><b>${x(t.title)}</b>
+    ${t.blocked ? `<small class="danger">${icon('stop')}${x(t.block_reason || 'Есть зависимости')}</small>` : t.discipline ? `<small>${x(t.discipline)}</small>` : ''}</div>
+    ${statusBadge(t)}<span class="assignee">${handle(names[t.assignee_id ?? ''])}</span>
+    </a>`,
+        )
+        .join('')}</div>`
+    : `<div class="empty">${icon('list')}<h2>${currentPage === 'archive' ? 'Архив пуст' : 'Здесь пока нет задач'}</h2>
+      ${writable() && currentPage !== 'archive' ? `<button data-action="create" class="primary">${icon('add')}Создать задачу</button>` : ''}</div>`
+}
+
+function toDetailURL(key: string) {
+  if (location.hash !== taskUrl(key)) history.replaceState(null, '', taskUrl(key))
+}
+async function openTask(key: string) {
+  const stamp = sessionEpoch
+  const path = taskPath(key)
+  const [t, events] = await Promise.all([request<TaskView>(path), items<Activity>(path + '/history')])
+  if (stamp !== sessionEpoch) return
+  detail = t
+  toDetailURL(t.key)
+  renderDetail(t, events)
+}
+async function refreshTask(id = detail!.id) {
+  await loadProject()
+  await openTask(id)
+}
+function transitions(t: Task) {
+  const allowed: Record<Status, Status[]> = {
+    todo: ['in_progress', 'in_review', 'done'],
+    in_progress: ['todo', 'in_review', 'done'],
+    in_review: ['in_progress', 'done'],
+    done: ['in_progress'],
+  }
+  return `<form data-form="transition" class="row wrap">
+    <select name="status" aria-label="Статус">${opts(Object.fromEntries([t.status, ...allowed[t.status]].map((v) => [v, statuses[v]])), t.status)}</select>
+    ${t.status === 'done' ? '<input name="reason" placeholder="Причина повторного открытия" aria-label="Причина повторного открытия" required>' : ''}
+    <button class="primary" disabled>Перевести</button>
+    <button type="button" class="plain" data-action="edit">${icon('edit')}Изменить</button>
+  </form>`
+}
+const fieldTitles: Record<string, string> = {
+  title: 'Название',
+  description: 'Описание',
+  assignee_id: 'Ответственный',
+  team_id: 'Команда',
+  priority: 'Приоритет',
+  discipline: 'Дисциплина',
+  labels: 'Метки',
+  due_date: 'Срок',
+  estimate: 'Оценка',
+  version: 'Версия',
+  parent_id: 'Родитель',
+  block_reason: 'Блокировка',
+  platform: 'Платформа',
+  steps: 'Шаги',
+  expected: 'Ожидалось',
+  actual: 'Получилось',
+  qa_required: 'Требуется QA',
+}
+function displayField(field: string, value: unknown) {
+  if (value === undefined || value === null || value === '') return '—'
+  if (field === 'status') return statuses[value as Status] || String(value)
+  if (field === 'assignee_id') return memberMap()[String(value)] || 'Бывший участник'
+  if (field === 'team_id') return teamMap()[String(value)] || 'Без команды'
+  if (field === 'parent_id') return tasks.find((t) => t.id === value)?.key || 'Родитель'
+  if (field === 'priority') return priorities[value as Priority] || String(value)
+  if (Array.isArray(value)) return value.join(', ')
+  if (typeof value === 'boolean') return value ? 'Да' : 'Нет'
+  return String(value)
+}
+function attachmentView(t: TaskView) {
+  const upload = t.attachments
+    .map((a) => {
+      const url = apiRoot + taskPath(t.id) + '/attachments/' + enc(a.id)
+      return `<a class="file" href="${url}" download="${x(a.name)}">${a.preview ? `<img loading="lazy" src="${url}?preview=true" alt="">` : ''}
+      ${x(a.name)} <small>${Math.ceil(a.size / 1024)} КиБ</small></a>`
+    })
+    .join('')
+  return `<div class="files">${upload}</div>`
+}
+function remarkView(c: Remark, edit: boolean) {
+  return `<article class="remark">
+    <div class="row wrap"><b>${x(c.username)}</b><small>${date(c.created_at)}${c.revision > 1 ? ' · изменено' : ''}</small>
+    ${edit && c.username === me?.username ? `<button class="plain" data-action="editComment" data-id="${x(c.id)}" aria-label="Изменить комментарий">${icon('edit')}</button>` : ''}</div>
+    <p class="prose">${x(c.body)}</p></article>`
+}
+function historyView(events: Activity[]) {
+  const actions: Record<string, string> = {
+    'task.create': 'Создание задачи',
+    'task.transition': 'Смена статуса',
+    'task.update': 'Изменение задачи',
+    'link.add': 'Добавление связи',
+    'link.remove': 'Удаление связи',
+    'attachment.add': 'Добавление файла',
+    'comment.add': 'Новый комментарий',
+    'comment.update': 'Изменение комментария',
+  }
+  const fields: Record<string, string> = { ...fieldTitles, archived: 'В архиве', status: 'Статус' }
+  return `<details><summary>История · ${events.length}</summary>${events
+    .slice()
+    .reverse()
+    .map((e) => {
+      const d = e.details as {
+        changes?: Record<string, { before: unknown; after: unknown }>
+        reason?: string
+        before?: Partial<Remark>
+        after?: Partial<Task & Remark>
+        name?: string
+        kind?: keyof typeof linkNames
+        target_key?: string
+      }
+      const lines = Object.entries(d.changes ?? {}).map(
+        ([field, change]) =>
+          (fields[field] || 'Поле') +
+          ' · ' +
+          displayField(field, change.before) +
+          ' → ' +
+          displayField(field, change.after),
+      )
+      if (d.reason) lines.push('Причина · ' + d.reason)
+      if (d.kind && d.target_key) lines.push(linkNames[d.kind] + ' · ' + d.target_key)
+      if (d.name) lines.push(d.name)
+      if (d.after?.title) lines.push(d.after.title)
+      if (d.after?.body) lines.push((d.before?.body ? d.before.body + ' → ' : '') + d.after.body)
+      return `<div class="line"><strong>${x(e.username)}</strong> · ${x(actions[e.action] || 'Изменение')}<small>${date(e.created_at)}</small>
+      ${lines.map((text) => `<div class="prose">${x(text)}</div>`).join('')}</div>`
+    })
+    .join('')}</details>`
+}
+function renderDetail(t: TaskView, events: Activity[]) {
+  const edit = writable() && !t.archived
+  const fields = [
+    'assignee_id',
+    'priority',
+    'team_id',
+    'discipline',
+    'version',
+    'due_date',
+    'estimate',
+    'labels',
+    'platform',
+  ]
+  const values = fields.map((k) => {
+    const val = t[k as keyof Task]
+    if ((val == null || val === '' || (Array.isArray(val) && !val.length)) && k !== 'assignee_id') return ''
+    return `<div><dt>${fieldTitles[k]}</dt><dd>${x(displayField(k, val))}</dd></div>`
+  })
+  const note = (heading: string, v?: string) => (v ? `<h3>${heading}</h3><p class="prose">${x(v)}</p>` : '')
+  const parentTask = tasks.find((p) => p.id === t.parent_id)
+  const choices = tasks.filter((q) => q.id !== t.id)
+  const linkOpts = Object.fromEntries(choices.map((q) => [q.id, q.key + ' · ' + q.title]))
+  modal(
+    `${taskBadge(t)} <span class="subtle">${x(types[t.type])} · v${t.revision}</span>`,
+    `
+    <h1>${x(t.title)}</h1>
+    ${edit ? transitions(t) : statusBadge(t)}
+    ${t.blocked ? `<p class="warning">${icon('stop')} ${x(t.block_reason || 'Есть незавершённые зависимости')}</p>` : ''}
+    ${t.qa_required ? '<p class="warning">Для завершения нужна проверка QA.</p>' : ''}
+    <dl>${values.join('')}</dl>
+    ${note('Описание', t.description)}${note('Шаги воспроизведения', t.steps)}${note('Ожидалось', t.expected)}${note('Получилось', t.actual)}
+    ${t.parent_id ? `<p>Родитель · ${taskTag(parentTask || { id: t.parent_id, key: t.parent_id, title: 'Открыть', status: t.status })}</p>` : ''}
+    ${t.children.length ? `<h3>Дочерние задачи</h3>${t.children.map((c) => `<p>${taskTag(c)}</p>`).join('')}` : ''}
+    ${t.attachments.length || edit ? `<h3>Вложения</h3>${attachmentView(t)}${edit ? '<label class="file-picker">Добавить файл · до 25 МиБ<input type="file" id="attachment"></label>' : ''}` : ''}
+    ${t.links.length || (edit && choices.length) ? '<h3>Связи</h3>' : ''}
+    ${t.links
+      .map(
+        (l) => `<div class="row line"><span>${x(linkNames[l.kind])}</span>
+      <a class="grow" href="${taskUrl(l.target_key)}" data-action="open" data-id="${x(l.target_key)}">${x(l.target_key)}</a>
+      ${edit ? `<button class="plain" data-action="unlink" data-id="${x(l.id)}" aria-label="Удалить связь">${icon('close')}</button>` : ''}</div>`,
+      )
+      .join('')}
+    ${
+      edit && choices.length
+        ? `<form class="links" data-form="link"><select name="kind" aria-label="Тип связи">${opts({ related: 'Связано', blocks: 'Блокирует', duplicate: 'Дубликат' })}</select>
+      <select aria-label="Целевая задача" name="target_id" required>${opts(linkOpts, '', 'Выберите задачу')}</select>
+      <button title="Добавить связь" aria-label="Добавить связь">${icon('add')}</button></form>`
+        : ''
+    }
+    <h3>Обсуждение</h3>
+    ${t.comments.map((c) => remarkView(c, edit)).join('')}
+    ${
+      edit
+        ? `<form data-form="comment">
+      <textarea name="body" aria-label="Комментарий" placeholder="Написать комментарий…" required>${x(drafts.get(t.id))}</textarea>
+      <div class="row right"><select aria-label="Упомянуть участника" id="mention">${opts(memberMap(), '', '@ Упомянуть')}</select><button class="primary">Отправить</button></div></form>`
+        : ''
+    }
+    ${historyView(events)}
+    ${writable() ? `<button class="plain" data-action="archiveTask">${icon('archive')}${t.archived ? 'Восстановить задачу' : 'Перенести в архив'}</button>` : ''}
+  `,
+    true,
+  )
+}
+function showTaskEditor(t?: TaskView) {
+  const kind = t?.type ?? 'task'
+  const parentOptions = Object.fromEntries(
+    tasks.filter((q) => q.id !== t?.id && q.type !== 'subtask').map((q) => [q.id, q.key + ' · ' + q.title]),
+  )
+  const text = (k: keyof Task, type = 'text') =>
+    `<label>${fieldTitles[k]}<input name="${k}" type="${type}" value="${x(t?.[k])}" ${type === 'number' ? 'min="0"' : ''}></label>`
+  const area = (k: keyof Task) =>
+    `<label>${fieldTitles[k]}<textarea name="${k}">${x(t?.[k])}</textarea></label>`
+  modal(
+    t ? `Изменить ${x(t.key)}` : 'Новая задача',
+    `<form data-form="task" data-rev="${t?.revision ?? 0}">
+    <label>Название<input name="title" value="${x(t?.title)}" maxlength="240" required autofocus></label>
+    <div class="pair">
+      ${t ? '' : `<label>Тип<select name="type">${opts(types, kind)}</select></label>`}
+      <label>Приоритет<select name="priority">${opts(priorities, t?.priority ?? 'medium')}</select></label>
+      <label>Ответственный<select name="assignee_id">${opts(memberMap(), t?.assignee_id ?? (currentPage === 'assigned' ? me!.user_id : ''), 'Без исполнителя')}</select></label>
+      <label>Команда<select name="team_id">${opts(teamMap(), t ? t.team_id : teamId, 'Без команды')}</select></label>
+    </div>
+    ${area('description')}
+    <fieldset id="bug" ${kind === 'bug' ? '' : 'hidden disabled'}>
+      ${text('platform')}${area('steps')}${area('expected')}${area('actual')}
+      <label class="row"><input type="checkbox" name="qa_required" ${t?.qa_required ? 'checked' : ''}>Требуется QA</label>
+    </fieldset>
+    <label id="parent" ${kind === 'epic' ? 'hidden' : ''}>Родитель<select name="parent_id">${opts(parentOptions, t?.parent_id, 'Без родителя')}</select></label>
+    <details><summary>Дополнительные поля</summary>
+      <div class="pair">${text('discipline')}${text('version')}${text('due_date', 'date')}${text('estimate', 'number')}</div>
+      <label>Метки через запятую<input name="labels" value="${x(t?.labels?.join(', '))}"></label>
+      ${text('block_reason')}
+    </details>
+    <div id="comparison"></div>
+    ${saveButtons(t ? 'Сохранить' : 'Создать')}
+  </form>`,
+    true,
+  )
+  configureType(kind)
+}
+function configureType(kind: string) {
+  const bug = one<HTMLFieldSetElement>('#bug')
+  bug.hidden = bug.disabled = kind !== 'bug'
+  const parentField = one<HTMLSelectElement>('[name=parent_id]')
+  one('#parent').hidden = parentField.disabled = kind === 'epic'
+  parentField.required = kind === 'subtask'
+  for (const opt of parentField.options) {
+    const type = tasks.find((t) => t.id === opt.value)?.type
+    opt.disabled = !!type && (kind === 'subtask' ? type === 'epic' : type !== 'epic')
+  }
+  if (parentField.selectedOptions[0]?.disabled) parentField.value = ''
+}

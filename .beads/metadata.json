@@ -1,0 +1,7 @@
+{
+  "database": "dolt",
+  "backend": "dolt",
+  "dolt_mode": "embedded",
+  "dolt_database": "POTaskUHA",
+  "project_id": "a1607089-e887-47ed-bae7-40551d73514a"
+}
