@@ -36,16 +36,20 @@ interface PlanData {
 }
 let planning: PlanData
 let filters: Record<string, string> = {}
-let listMode = false
+let boardMode = 'columns'
 let selectedFilter = ''
 let showPages = 1
 const canPlan = () => writable() && ['owner', 'planner'].includes(project!.role)
 const workplace = () => ['tasks', 'review', 'assigned', 'blocked', 'archive'].includes(currentPage)
 const workItem = (t: Task) => t.type !== 'epic' && t.type !== 'subtask'
-function resetView() {
+function resetView(keepMode = false) {
   filters = {}
   selectedFilter = ''
-  listMode = false
+  if (!keepMode) {
+    boardMode = 'columns'
+    ganttAnchor = null
+    ganttScale = 'day'
+  }
   showPages = 1
   teamId = ''
 }
@@ -128,7 +132,7 @@ function boardTools() {
     ${pill('filters', 'Фильтры', 'filters', !!filterActive)}
     ${planning.saved.length ? `<select aria-label="Сохранённые фильтры" id="saved">${opts(saved, selectedFilter, 'Сохранённые')}</select>` : ''}
     ${filterActive || teamId ? `<button data-action="clear" class="plain" aria-label="Сбросить фильтры" title="Сбросить фильтры">${icon('close')}</button>` : ''}
-    <div class="segment">${pill('columns', 'Доска', 'board', !listMode)}${pill('rows', 'Список', 'list', listMode)}</div>
+    <div class="segment">${pill('columns', 'Доска', 'board', boardMode === 'columns')}${pill('rows', 'Список', 'list', boardMode === 'rows')}${pill('gantt', 'Гант', 'gantt', boardMode === 'gantt')}</div>
   </div>`
 }
 function boardView(name: string) {
@@ -167,7 +171,11 @@ function boardView(name: string) {
   return (
     heading +
     boardTools() +
-    (listMode || !b.total ? taskList(b.items) : `<div class="kanban">${columns}</div>`) +
+    (boardMode === 'gantt' && b.total
+      ? ganttView(b.items)
+      : boardMode === 'rows' || !b.total
+        ? taskList(b.items)
+        : `<div class="kanban">${columns}</div>`) +
     (b.next_cursor
       ? `<button class="load-more" data-action="more">Показать ещё · ${b.items.length} из ${b.total}</button>`
       : '')
@@ -259,7 +267,7 @@ async function applyFilters(form: HTMLFormElement) {
       : await send<SavedFilter>(path, data)
     selected = result.id
   }
-  resetView()
+  resetView(true)
   selectedFilter = selected
   exitPanel()
   currentPage = 'tasks'

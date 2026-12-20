@@ -724,7 +724,10 @@ fn search(ctx: &Request) -> Result<Value> {
         SELECT 1 FROM links l JOIN tasks b ON b.project=l.project AND b.id=l.source
         WHERE l.target=t.id AND l.project=t.project AND l.kind='blocks' AND b.status!='done'
         ),pl.sprint,pl.rank,(SELECT a.id FROM attachments a WHERE a.project=t.project AND a.task=t.id
-          AND json_extract(a.metadata,'$.preview')=1 ORDER BY a.rowid LIMIT 1)
+          AND json_extract(a.metadata,'$.preview')=1 ORDER BY a.rowid LIMIT 1),
+        (SELECT json_group_array(b.id ORDER BY b.number)
+         FROM links l JOIN tasks b ON b.project=l.project AND b.id=l.source
+         WHERE l.project=t.project AND l.target=t.id AND l.kind='blocks' AND b.archived=0)
         {clause} ORDER BY {} LIMIT ? OFFSET ?",sort(&query)?);
     values.extend([Sql::Integer(limit), Sql::Integer(offset)]);
     let mut items = db
@@ -736,6 +739,16 @@ fn search(ctx: &Request) -> Result<Value> {
             if ctx.actor.allows("attachment.get") {
                 item["preview_id"] = json!(r.get::<_, Option<String>>(10)?);
             }
+            // Completed dependencies still matter for scheduling. The view
+            // draws an edge only when both rows are visible across its pages.
+            item["blocked_by_ids"] =
+                serde_json::from_str(&r.get::<_, String>(11)?).map_err(|e| {
+                    rusqlite::Error::FromSqlConversionFailure(
+                        11,
+                        rusqlite::types::Type::Text,
+                        Box::new(e),
+                    )
+                })?;
             Ok(item)
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;

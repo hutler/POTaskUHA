@@ -72,6 +72,59 @@ fn upgrade_preserves_data_and_idempotency() {
 }
 
 #[test]
+fn legacy_deadlines_survive_upgrade_and_accept_a_start_without_rewriting_other_tasks() {
+    let (dir, db) = legacy();
+    db.execute_batch(
+        "UPDATE tasks SET fields=json_set(fields,'$.due_date','2028-03-01') WHERE id='t';
+         INSERT INTO tasks(id,project,key,number,kind,status,revision,archived,fields) VALUES
+         ('visible','p','SEA-2',2,'task','done',1,0,json_object('title','Ready')),
+         ('hidden','p','SEA-3',3,'task','done',1,1,json_object('title','Archived'));
+         INSERT INTO links(id,project,source,target,kind) VALUES
+         ('first','p','visible','t','blocks'),('second','p','hidden','t','blocks');
+         UPDATE projects SET next_num=4 WHERE id='p';",
+    )
+    .unwrap();
+    let store = Store::open(dir.path()).unwrap();
+    let task = json!({"project_id":"p","task_id":"t"});
+    let initial = store.call("task.get", "legacy", task.clone()).unwrap();
+    assert_eq!(initial["due_date"], "2028-03-01");
+    assert!(initial.get("start_date").is_none());
+    assert_eq!(initial["revision"], 1);
+    for op in ["board.get", "task.search"] {
+        let board = store.call(op, "legacy", json!({"project_id":"p"})).unwrap();
+        assert_eq!(board["total"], 2);
+        assert_eq!(board["items"][0]["blocked_by_ids"], json!(["visible"]));
+        assert_eq!(board["items"][0]["due_date"], "2028-03-01");
+        assert!(board["items"][1]["start_date"].is_null());
+        assert!(board["items"][1]["due_date"].is_null());
+    }
+    let mut patch = task.clone();
+    patch["expected_revision"] = json!(1);
+    patch["idempotency_key"] = json!(Uuid::new_v4().to_string());
+    patch["start_date"] = json!("2028-03-02");
+    assert_eq!(
+        store
+            .call("task.update", "legacy", patch.clone())
+            .unwrap_err()
+            .code,
+        "invalid_input"
+    );
+    patch["start_date"] = json!("2028-02-29");
+    store.call("task.update", "legacy", patch).unwrap();
+    let reopened = Store::open(dir.path()).unwrap();
+    let updated = reopened.call("task.get", "legacy", task.clone()).unwrap();
+    assert_eq!(updated["start_date"], "2028-02-29");
+    assert_eq!(updated["due_date"], "2028-03-01");
+    assert_eq!(updated["revision"], 2);
+    let history = reopened.call("task.history", "legacy", task).unwrap();
+    assert_eq!(history["items"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        history["items"][0]["details"]["changes"],
+        json!({"start_date":{"before":null,"after":"2028-02-29"}})
+    );
+}
+
+#[test]
 fn failed_backfill_rolls_back_schema() {
     let (dir, db) = legacy();
     db.execute("UPDATE tasks SET fields='{}'", []).unwrap();

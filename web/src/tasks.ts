@@ -66,6 +66,7 @@ const fieldTitles: Record<string, string> = {
   priority: 'Приоритет',
   discipline: 'Дисциплина',
   labels: 'Метки',
+  start_date: 'Начало',
   due_date: 'Срок',
   estimate: 'Оценка',
   version: 'Версия',
@@ -177,6 +178,7 @@ function renderDetail(t: TaskView, events: Activity[]) {
     'team_id',
     'discipline',
     'version',
+    'start_date',
     'due_date',
     'estimate',
     'labels',
@@ -261,7 +263,7 @@ function showTaskEditor(t?: TaskView) {
     </fieldset>
     <label id="parent" ${kind === 'epic' ? 'hidden' : ''}>Родитель<select name="parent_id">${opts(parentOptions, t?.parent_id, 'Без родителя')}</select></label>
     <details><summary>Дополнительные поля</summary>
-      <div class="pair">${text('discipline')}<label>Версия<input list="versions" name="version" value="${x(t?.version)}"><datalist id="versions">${opts(named(planning.versions))}</datalist></label>${text('due_date', 'date')}${text('estimate', 'number')}</div>
+      <div class="pair">${text('discipline')}<label>Версия<input list="versions" name="version" value="${x(t?.version)}"><datalist id="versions">${opts(named(planning.versions))}</datalist></label>${text('start_date', 'date')}${text('due_date', 'date')}${text('estimate', 'number')}</div>
       <label>Метки через запятую<input name="labels" value="${x(t?.labels?.join(', '))}"></label>
       ${text('block_reason')}
     </details>

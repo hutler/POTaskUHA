@@ -26,6 +26,7 @@ jobs:
       - run: node tests/ux-server.mjs
       - run: node tests/ux-board.mjs
       - run: node tests/ux-quality.mjs
+      - run: node tests/ux-gantt.mjs
       - run: node tests/observe.mjs
       - uses: actions/upload-artifact@v4
         if: always()

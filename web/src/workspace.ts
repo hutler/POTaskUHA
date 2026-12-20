@@ -1,6 +1,6 @@
 async function selectSaved(id: string) {
   const filter = planning.saved.find((f) => f.id === id)
-  resetView()
+  resetView(true)
   selectedFilter = id
   currentPage = 'tasks'
   if (filter) filters = Object.fromEntries(Object.entries(filter.query).map(([k, v]) => [k, String(v)]))
@@ -33,9 +33,23 @@ async function workspaceAction(action: string, id: string) {
       return delegateDialog(
         `Предложи шаги проверки задачи ${detail!.key}. Сошлись на выбранном пакете и доступных фактах. Отметь, каких данных не хватает.`,
       )
+    case 'earlier':
+    case 'later':
+    case 'undate':
+      return adjustDates(action)
+    case 'dates':
+      return dateDialog(ganttTask(id))
+    case 'day':
+    case 'week':
+    case 'today':
+    case 'prev':
+    case 'next':
+    case 'jump':
+      return moveTimeline(action, id)
+    case 'gantt':
     case 'columns':
     case 'rows':
-      listMode = action === 'rows'
+      boardMode = action
       renderApp()
       one('[data-action=' + action + ']')?.focus()
       return
@@ -44,7 +58,7 @@ async function workspaceAction(action: string, id: string) {
     case 'filters':
       return filterDialog()
     case 'clear':
-      resetView()
+      resetView(true)
       return refreshBoard()
     case 'more':
       showPages++
@@ -59,7 +73,7 @@ async function workspaceAction(action: string, id: string) {
         `<form data-form="version"><label>Название версии<input name="name" required autofocus></label>${saveButtons('Создать')}</form>`,
       )
     case 'showSprint':
-      resetView()
+      resetView(true)
       currentPage = 'tasks'
       return setFilter('sprint', id)
     case 'startSprint': {
@@ -89,7 +103,7 @@ async function workspaceAction(action: string, id: string) {
       const f = planning.saved.find((f) => f.id === id)!
       await request(base + '/filters/' + enc(id), 'DELETE', undefined, f.revision)
       exitPanel()
-      resetView()
+      resetView(true)
       return refreshBoard()
     }
   }
@@ -105,7 +119,7 @@ async function workspaceSubmit(form: HTMLFormElement) {
   )
   switch (f.form) {
     case 'search':
-      resetView()
+      resetView(true)
       currentPage = 'tasks'
       return setFilter('q', data.q?.trim() || '', 'query')
     case 'filters':
@@ -116,6 +130,8 @@ async function workspaceSubmit(form: HTMLFormElement) {
       return manualBuild(data)
     case 'verdict':
       return submitVerdict(data, form)
+    case 'dates':
+      return saveDates(form)
     case 'sprint':
       await send(base + '/sprints', data)
       break

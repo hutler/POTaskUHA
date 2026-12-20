@@ -42,7 +42,9 @@ interface Task extends Summary {
   team_id?: string
   discipline?: string
   labels?: string[]
-  due_date?: string
+  start_date?: string | null
+  due_date?: string | null
+  blocked_by_ids?: string[]
   estimate?: number
   version?: string
   parent_id?: string

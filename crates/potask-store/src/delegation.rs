@@ -94,6 +94,8 @@ fn snapshot(ctx: &Request, id: &str) -> Result<Snapshot> {
         "title",
         "description",
         "priority",
+        "start_date",
+        "due_date",
         "version",
         "discipline",
         "block_reason",

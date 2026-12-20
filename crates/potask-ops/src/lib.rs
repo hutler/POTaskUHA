@@ -61,7 +61,10 @@ fn valid_id(id: &str) -> bool {
             .bytes()
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_'))
 }
-fn nullable(k: &str) -> bool {
+fn nullable(op: &str, k: &str) -> bool {
+    if k == "start_date" {
+        return matches!(op, "task.create" | "task.update");
+    }
     matches!(
         k,
         "assignee_id"
@@ -115,13 +118,16 @@ impl Operation {
         let mut required = vec![];
         for (field, mandatory) in self.parameters() {
             let ty = kind(field);
-            let mut prop = if nullable(field) {
+            let mut prop = if nullable(&self.name, field) {
                 json!({"type":[ty,"null"]})
             } else {
                 json!({"type":ty})
             };
             if ty == "array" {
                 prop["items"] = json!({"type":"string"})
+            }
+            if matches!(field, "start_date" | "due_date") && self.name.starts_with("task.") {
+                prop["format"] = json!("date");
             }
             if field == "action" {
                 prop = json!({"type":"object","required":["kind","text"],"properties":{"kind":{"const":"comment.add"},"text":{"type":"string"}},"additionalProperties":false});
@@ -150,7 +156,7 @@ impl Operation {
             if !params.contains_key(k.as_str()) {
                 return Err(Fault::input("Неизвестное поле команды"));
             }
-            if nullable(k) && v.is_null() {
+            if nullable(&self.name, k) && v.is_null() {
                 continue;
             }
             let ok = match kind(k) {
@@ -274,5 +280,21 @@ mod tests {
         input["status"] = json!("done");
         assert!(op.validate(&input).is_err());
         assert!(route("GET", "/api/v1/projects/../tasks").is_none());
+    }
+
+    #[test]
+    fn task_date_schemas_allow_clearing_without_changing_sprint_rules() {
+        for name in ["task.create", "task.update"] {
+            let schema = operation(name).unwrap().schema();
+            for key in ["start_date", "due_date"] {
+                let field = &schema["properties"][key];
+                assert_eq!(field["type"], json!(["string", "null"]));
+                assert_eq!(field["format"], "date");
+            }
+        }
+        assert_eq!(
+            operation("sprint.create").unwrap().schema()["properties"]["start_date"]["type"],
+            "string"
+        );
     }
 }

@@ -11,6 +11,7 @@ const FIELDS: &[&str] = &[
     "team_id",
     "discipline",
     "labels",
+    "start_date",
     "due_date",
     "estimate",
     "version",
@@ -66,6 +67,24 @@ pub(super) fn load(ctx: &Request, id: &str) -> Result<Value> {
     )?)
 }
 
+// Calendar days are stored as given. Parsing and formatting back rules out
+// padding, short years and noncanonical month/day values accepted by strptime.
+fn task_date(fields: &Value, key: &str) -> Result<Option<chrono::NaiveDate>> {
+    if fields[key].is_null() {
+        return Ok(None);
+    }
+    let invalid = || Error::invalid(&format!("Укажите {key} в формате ГГГГ-ММ-ДД."));
+    let raw = fields[key].as_str().ok_or_else(invalid)?;
+    if raw.len() != 10 || raw.starts_with("0000") {
+        return Err(invalid());
+    }
+    let day = chrono::NaiveDate::parse_from_str(raw, "%Y-%m-%d").map_err(|_| invalid())?;
+    if day.to_string() != raw {
+        return Err(invalid());
+    }
+    Ok(Some(day))
+}
+
 fn fields(ctx: &Request, old: Option<&Value>) -> Result<Value> {
     let v = ctx.input;
     let mut out = json!({"priority":"medium"});
@@ -109,10 +128,11 @@ fn fields(ctx: &Request, old: Option<&Value>) -> Result<Value> {
             "Оценка должна быть целым неотрицательным числом.",
         ));
     }
-    if !out["due_date"].is_null() {
-        let s = text(&out, "due_date")?;
-        if s.len() != 10 || chrono::NaiveDate::parse_from_str(s, "%Y-%m-%d").is_err() {
-            return Err(Error::invalid("Недопустимая дата."));
+    if v.get("start_date").is_some() || v.get("due_date").is_some() {
+        let start = task_date(&out, "start_date")?;
+        let due = task_date(&out, "due_date")?;
+        if start.zip(due).is_some_and(|(a, b)| a > b) {
+            return Err(Error::invalid("Срок задачи не может быть раньше начала."));
         }
     }
     if !out["labels"].is_null()

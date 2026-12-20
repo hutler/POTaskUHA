@@ -11,6 +11,8 @@ const x = escapeHTML
 const one = <T extends HTMLElement = HTMLElement>(selector: string, root: ParentNode = document) =>
   root.querySelector<T>(selector)!
 const paths = {
+  gantt: 'M3 4H12V7H3ZM8 11H17V14H8ZM13 18H21V21H13Z',
+  calendar: 'M3 5H21V21H3ZM3 10H21M8 3V7M16 3V7M8 15H11',
   pulse: 'M2 12H7L10 3L14 21L17 12H22',
   branch: 'M6 3V16M6 13Q18 13 18 7M3 19a3 3 0 1 1 6 0a3 3 0 1 1-6 0M15 5a3 3 0 1 1 6 0a3 3 0 1 1-6 0',
   package: 'M3 7L12 2L21 7V17L12 22L3 17ZM3 7L12 12L21 7M12 12V22M7 5L16 10',

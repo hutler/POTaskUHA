@@ -124,6 +124,21 @@ async function reload() {
   }
 }
 async function readProject(base: string) {
+  try {
+    return await readProjectPages(base)
+  } catch (error) {
+    // A concurrent edit can invalidate any cursor. Discard all partial pages before retrying once.
+    if (!(
+      error instanceof RequestError &&
+      error.code === 'cursor_expired' &&
+      project &&
+      projectBase() === base
+    ))
+      throw error
+    return readProjectPages(base)
+  }
+}
+async function readProjectPages(base: string) {
   // Unfiltered pages feed the backlog, relation picker and sprint placement. Reuse an unfiltered board.
   const query = boardQuery()
   const filtered = Object.keys(query).length > 0
@@ -197,6 +212,16 @@ async function navigate(page: string) {
   await loadProject()
 }
 function renderApp() {
+  const oldGantt = one('.gantt-scroll')
+  let previousPosition = oldGantt ? [oldGantt.scrollLeft, oldGantt.scrollTop] : null
+  if (boardMode === 'gantt') {
+    const query = JSON.stringify([project?.id, boardQuery()])
+    if (ganttQuery !== query) {
+      ganttQuery = query
+      ganttAnchor = null
+      previousPosition = null
+    }
+  }
   const pages = [
     ['tasks', 'Доска', 'board'],
     ['backlog', 'Бэклог', 'list'],
@@ -246,6 +271,8 @@ function renderApp() {
       </section>
     </div>`
   drawCoast(one('#coast'))
+  const chart = one('.gantt-scroll')
+  if (chart && previousPosition) chart.scrollTo(previousPosition[0], previousPosition[1])
 }
 function teamMap() {
   return Object.fromEntries(teams.map((t) => [t.id, t.name]))
