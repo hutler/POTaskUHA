@@ -1,0 +1,465 @@
+{
+  "pilot": {
+    "initial": [
+      "sm-90341d89579e977c0f0626fab3ed197468984d7022718fd31f30d64de933d964",
+      "sm-dc1c70c32477d21f04fa91fa538981eac13ab5e6081eec29af1a711c4f496931"
+    ],
+    "channels": [
+      {
+        "id": "9851f2ba-95ee-4ab7-bd84-6b1f6a6a9e6f",
+        "run_id": "001951bf-7ae5-4dcb-8b68-454b402047de",
+        "attempt_id": "8d56e23a-a682-4197-a698-f4e737a040a7",
+        "sha256": "af72a0fd3eeaa442cf7f9581e9032154ad99f48c6a61c9ef7f743f13deaa11ae",
+        "channel": "qa",
+        "previous_id": null
+      },
+      {
+        "id": "57dcfa8a-cdfe-4a1a-aee8-1db58cda8863",
+        "run_id": "7b24ade9-4175-4a93-a2e0-d641373e57d9",
+        "attempt_id": "f6639094-7720-456e-a363-cf3d452057e2",
+        "sha256": "69f9b85d1ae14333344f67fd5b4fdcca9f2298c4475599230f81f03dedfc9319",
+        "channel": "qa",
+        "previous_id": "9851f2ba-95ee-4ab7-bd84-6b1f6a6a9e6f"
+      }
+    ],
+    "versions": {
+      "git": "git version 2.56.0.windows.4",
+      "lode": "lode 0.5.3+4.g2fcb098",
+      "loded": "loded 0.5.3+3.g56160d5",
+      "smelter": "smelter 1.2.1",
+      "smelter-agent": "smelter-agent 1.2.1",
+      "shnir": "shnir 0.8.0",
+      "cmake": "cmake version 4.3.1-msvc1"
+    },
+    "b0": "ef7ef048-2a95-409a-b784-9257ae838694",
+    "second_issue": "sm-bd767d238c948f23b6fcd9d013530ed23459ccdaaf69b648e02378954177949f",
+    "b1": "001951bf-7ae5-4dcb-8b68-454b402047de",
+    "qa_next": "7b24ade9-4175-4a93-a2e0-d641373e57d9",
+    "late": "sm-043350eaac71f68529f1a93007b77a17608f19e0b03733df23e013f167431e31",
+    "b2": "4fe782c8-1558-4dab-b298-3f9181775f5a",
+    "regression": "sm-75add709fa21a068d35d546e4e45733c80538f256d41b8ecfed416cb8a1be713"
+  },
+  "project": "e521c431-6258-4853-bb42-abb219fa8ff7",
+  "task": "6d1f0b40-8795-4ea7-a761-56f8f8544b44",
+  "group": {
+    "id": "9a74b166-5492-4e14-a79b-33ecf908a4d0",
+    "issue_id": "f47c4ec804d34bc1983be1e739bd0150",
+    "events": [
+      {
+        "build_id": "75add709fa21a068d35d546e4e45733c80538f256d41b8ecfed416cb8a1be713",
+        "classification": "reopen",
+        "event_id": "sm-75add709fa21a068d35d546e4e45733c80538f256d41b8ecfed416cb8a1be713",
+        "occurred_at": "2026-12-20T21:14:28.992000000Z",
+        "snapshot_id": "dc92996269c63d823226beb2b2f6aa84a3788dae64d05b25a303899d0b2985b7"
+      },
+      {
+        "build_id": "043350eaac71f68529f1a93007b77a17608f19e0b03733df23e013f167431e31",
+        "classification": "late",
+        "event_id": "sm-043350eaac71f68529f1a93007b77a17608f19e0b03733df23e013f167431e31",
+        "occurred_at": "2026-12-20T21:13:42.951000000Z",
+        "snapshot_id": "1740b83edbcdac5f88d4b30a472cd25efa10e863a7c9302292f9ff08f04ee82e"
+      },
+      {
+        "build_id": "dc1c70c32477d21f04fa91fa538981eac13ab5e6081eec29af1a711c4f496931",
+        "classification": "observed",
+        "event_id": "sm-dc1c70c32477d21f04fa91fa538981eac13ab5e6081eec29af1a711c4f496931",
+        "occurred_at": "2026-12-20T21:13:37.743000000Z",
+        "snapshot_id": "3c13cf8796e9cdfb0928832ca449fbf6e3c3a150fa51429ab7414138b697eb33"
+      },
+      {
+        "build_id": "90341d89579e977c0f0626fab3ed197468984d7022718fd31f30d64de933d964",
+        "classification": "observed",
+        "event_id": "sm-90341d89579e977c0f0626fab3ed197468984d7022718fd31f30d64de933d964",
+        "occurred_at": "2026-12-20T21:13:31.750000000Z",
+        "snapshot_id": "ec752e5259699198e4e350de199d04545fa5aa2f100f9aea6e31adf6e752e334"
+      }
+    ]
+  },
+  "second": {
+    "id": "4558b155-5b63-4087-82c4-1044d6c45364",
+    "issue_id": "d7f65b5f1a584eb2855b554389c1c8f6",
+    "task": "d4c3faec-6d89-487a-b18e-66ed43c6b976"
+  },
+  "packages": [
+    {
+      "attempt_id": "01dedae4-7c0c-40aa-9801-5a40fa05c670",
+      "external_id": "4fe782c8-1558-4dab-b298-3f9181775f5a",
+      "id": "cdb9c2a513805f0acadbae249650ca32506fb3833100f2e8d14e2a5103162f7c",
+      "instance": "ci",
+      "lineage": "tide-main",
+      "origin": "smelter",
+      "package": {
+        "name": "scene.exe",
+        "sha256": "f30009a5460f4ba1a91cd62a57533694f2e0edbeb40b57aabd4c3eafed1d0142",
+        "size": 97792
+      },
+      "platform": "windows-x64",
+      "project": "tide",
+      "quality": "mismatch",
+      "run_id": "4fe782c8-1558-4dab-b298-3f9181775f5a",
+      "sequence": 4,
+      "sources": [
+        {
+          "format": "sha1",
+          "instance": "git",
+          "kind": "git",
+          "oid": "5afa670365f28a2a69ef24887e05fa1e501a247e",
+          "repository": "client"
+        },
+        {
+          "branch": "main",
+          "depot": "game",
+          "instance": "source",
+          "kind": "lode",
+          "revision": 4
+        }
+      ]
+    },
+    {
+      "attempt_id": "f6639094-7720-456e-a363-cf3d452057e2",
+      "channel_at_selection": "qa",
+      "external_id": "7b24ade9-4175-4a93-a2e0-d641373e57d9",
+      "id": "ac253bb89315122791553dfcfce47d75e2183fe4c351c1f7730169522fb3d58f",
+      "instance": "ci",
+      "lineage": "tide-main",
+      "origin": "smelter",
+      "package": {
+        "name": "scene.exe",
+        "sha256": "69f9b85d1ae14333344f67fd5b4fdcca9f2298c4475599230f81f03dedfc9319",
+        "size": 97792
+      },
+      "platform": "windows-x64",
+      "project": "tide",
+      "quality": "confirmed",
+      "run_id": "7b24ade9-4175-4a93-a2e0-d641373e57d9",
+      "sequence": 3,
+      "sources": [
+        {
+          "format": "sha1",
+          "instance": "git",
+          "kind": "git",
+          "oid": "678c66ca0548a3720dd8d230968f174684e7efab",
+          "repository": "client"
+        },
+        {
+          "branch": "main",
+          "depot": "game",
+          "instance": "source",
+          "kind": "lode",
+          "revision": 3
+        }
+      ]
+    },
+    {
+      "attempt_id": "ec424e62-145c-481f-9208-739368906294",
+      "external_id": "5e0c93cc-d890-49b6-b14a-a89f497746f1",
+      "id": "4dabdc1e7a03a2e9f03faac779d25e809bde21ca5428fc83bb0122c858f35ff4",
+      "instance": "ci",
+      "lineage": "tide-main",
+      "origin": "smelter",
+      "package": {
+        "name": "scene.exe",
+        "sha256": "82702446dbb364fb79812f67ff7c37ceec5959b28d0288a272d1ef9ee9d92ef1",
+        "size": 97792
+      },
+      "platform": "windows-x64",
+      "project": "tide",
+      "quality": "mismatch",
+      "run_id": "5e0c93cc-d890-49b6-b14a-a89f497746f1",
+      "sequence": 2,
+      "sources": [
+        {
+          "format": "sha1",
+          "instance": "git",
+          "kind": "git",
+          "oid": "53c89eb08175bfd50b225767c23485acd2b40e59",
+          "repository": "client"
+        },
+        {
+          "branch": "main",
+          "depot": "game",
+          "instance": "source",
+          "kind": "lode",
+          "revision": 2
+        }
+      ]
+    },
+    {
+      "attempt_id": "8d56e23a-a682-4197-a698-f4e737a040a7",
+      "channel_at_selection": "qa",
+      "external_id": "001951bf-7ae5-4dcb-8b68-454b402047de",
+      "id": "e4fdf36413954dab9b8696a9475f1b582f60b3289372123f5943e985d2c639dd",
+      "instance": "ci",
+      "lineage": "tide-main",
+      "origin": "smelter",
+      "package": {
+        "name": "scene.exe",
+        "sha256": "af72a0fd3eeaa442cf7f9581e9032154ad99f48c6a61c9ef7f743f13deaa11ae",
+        "size": 97792
+      },
+      "platform": "windows-x64",
+      "project": "tide",
+      "quality": "confirmed",
+      "run_id": "001951bf-7ae5-4dcb-8b68-454b402047de",
+      "sequence": 3,
+      "sources": [
+        {
+          "format": "sha1",
+          "instance": "git",
+          "kind": "git",
+          "oid": "678c66ca0548a3720dd8d230968f174684e7efab",
+          "repository": "client"
+        },
+        {
+          "branch": "main",
+          "depot": "game",
+          "instance": "source",
+          "kind": "lode",
+          "revision": 3
+        }
+      ]
+    },
+    {
+      "attempt_id": "5a6ca7d6-6a00-4629-8a8c-f9c953a567d4",
+      "external_id": "4049e2e0-7fd5-4087-9222-9b5a931022cf",
+      "id": "3a31e0f38ef75e31533d0a6e318c16b6d0c9d36129a99072db1ce6e478ed411f",
+      "instance": "ci",
+      "lineage": "tide-main",
+      "origin": "smelter",
+      "package": {
+        "name": "scene.exe",
+        "sha256": "82702446dbb364fb79812f67ff7c37ceec5959b28d0288a272d1ef9ee9d92ef1",
+        "size": 97792
+      },
+      "platform": "windows-x64",
+      "project": "tide",
+      "quality": "mismatch",
+      "run_id": "4049e2e0-7fd5-4087-9222-9b5a931022cf",
+      "sequence": 2,
+      "sources": [
+        {
+          "format": "sha1",
+          "instance": "git",
+          "kind": "git",
+          "oid": "53c89eb08175bfd50b225767c23485acd2b40e59",
+          "repository": "client"
+        },
+        {
+          "branch": "main",
+          "depot": "game",
+          "instance": "source",
+          "kind": "lode",
+          "revision": 2
+        }
+      ]
+    },
+    {
+      "attempt_id": "7a98a21d-363f-4936-b0b5-4e935061d300",
+      "external_id": "5ab16c93-e846-4254-a523-85ecba3bdcf4",
+      "id": "5ecbdb7c0fc525f6124dc06603bcf13cf7203c059985ea472734e6a7237b329d",
+      "instance": "ci",
+      "lineage": "tide-main",
+      "origin": "smelter",
+      "package": {
+        "name": "scene.exe",
+        "sha256": "82702446dbb364fb79812f67ff7c37ceec5959b28d0288a272d1ef9ee9d92ef1",
+        "size": 97792
+      },
+      "platform": "windows-x64",
+      "project": "tide",
+      "quality": "mismatch",
+      "run_id": "5ab16c93-e846-4254-a523-85ecba3bdcf4",
+      "sequence": 2,
+      "sources": [
+        {
+          "format": "sha1",
+          "instance": "git",
+          "kind": "git",
+          "oid": "53c89eb08175bfd50b225767c23485acd2b40e59",
+          "repository": "client"
+        },
+        {
+          "branch": "main",
+          "depot": "game",
+          "instance": "source",
+          "kind": "lode",
+          "revision": 2
+        }
+      ]
+    },
+    {
+      "attempt_id": "8e5e306c-9fb0-43eb-9ead-01ed17eb23c1",
+      "external_id": "ef7ef048-2a95-409a-b784-9257ae838694",
+      "id": "39d28be050caeab4a54ab8a8ffd34f080665c85587843623514178be6aaff52e",
+      "instance": "ci",
+      "lineage": "tide-main",
+      "origin": "smelter",
+      "package": {
+        "name": "scene.exe",
+        "sha256": "82702446dbb364fb79812f67ff7c37ceec5959b28d0288a272d1ef9ee9d92ef1",
+        "size": 97792
+      },
+      "platform": "windows-x64",
+      "project": "tide",
+      "quality": "mismatch",
+      "run_id": "ef7ef048-2a95-409a-b784-9257ae838694",
+      "sequence": 2,
+      "sources": [
+        {
+          "format": "sha1",
+          "instance": "git",
+          "kind": "git",
+          "oid": "53c89eb08175bfd50b225767c23485acd2b40e59",
+          "repository": "client"
+        },
+        {
+          "branch": "main",
+          "depot": "game",
+          "instance": "source",
+          "kind": "lode",
+          "revision": 2
+        }
+      ]
+    }
+  ],
+  "changes": [
+    {
+      "id": "6d30255f4526415654613f29d5666934d69a603770c413d171b524cc91f77194",
+      "role": null,
+      "source": {
+        "branch": "main",
+        "depot": "game",
+        "instance": "source",
+        "kind": "lode",
+        "revision": 4
+      }
+    },
+    {
+      "id": "469a74024d30690d3e69ad35d788dc438bb7a85aedd143788cfd9aff84277c78",
+      "role": null,
+      "source": {
+        "format": "sha1",
+        "instance": "git",
+        "kind": "git",
+        "oid": "5afa670365f28a2a69ef24887e05fa1e501a247e",
+        "repository": "client"
+      }
+    },
+    {
+      "id": "0eb3e440b51e6be4b73b90b61fd51598a7c395a9ed807558a5870ae92e3b4764",
+      "role": null,
+      "source": {
+        "depot": "game",
+        "instance": "source",
+        "kind": "lode",
+        "shelf_id": "1",
+        "version": 2
+      }
+    },
+    {
+      "id": "0ddc08a58ab7ccc57cefa51974a8e4067229ef5a8534f2940be5a76862f95fda",
+      "role": null,
+      "source": {
+        "branch": "main",
+        "depot": "game",
+        "instance": "source",
+        "kind": "lode",
+        "revision": 3
+      }
+    },
+    {
+      "id": "4daba1bc4808b6fae6efee2745efbec5fc818b7072b3d10350deef60ad88d383",
+      "role": null,
+      "source": {
+        "depot": "game",
+        "instance": "source",
+        "kind": "lode",
+        "shelf_id": "1",
+        "version": 1
+      }
+    },
+    {
+      "id": "779bd23140765a22ee8a1da5e304a6741bc88cd4da244c02ae11a031d3a9e925",
+      "role": null,
+      "source": {
+        "branch": "main",
+        "depot": "game",
+        "instance": "source",
+        "kind": "lode",
+        "revision": 2
+      }
+    },
+    {
+      "id": "d3d9ea9f21b5d545c5cbae7a2e9f77bd741892e4be3dce000580b2470dc84c7f",
+      "role": null,
+      "source": {
+        "format": "sha1",
+        "instance": "git",
+        "kind": "git",
+        "oid": "53c89eb08175bfd50b225767c23485acd2b40e59",
+        "repository": "client"
+      }
+    },
+    {
+      "id": "3089def8c1534d27d8a459815eea4fca66942572c6172f222bf097af26841100",
+      "role": null,
+      "source": {
+        "format": "sha1",
+        "instance": "git",
+        "kind": "git",
+        "oid": "678c66ca0548a3720dd8d230968f174684e7efab",
+        "repository": "client"
+      }
+    }
+  ],
+  "proposal": "bc4df1d5-adcf-4d10-8fe3-5be404a91b47",
+  "fact": "187b88ba512095b4ec4622fd1e673ae5005bf24fdf5331ef571f2735de81393d",
+  "verdicts": [
+    {
+      "id": "f2dd19f8-07fe-4d67-8a6b-ddbca813ed6a",
+      "cycle_id": "d2bad10c-4cd4-4233-a54f-c3b0b6dab2e3",
+      "result": "passed",
+      "created_at": "2026-12-20T21:14:21.310Z",
+      "reviewer_id": "e1124eba-6a3a-485a-8f24-adb47cca5521"
+    },
+    {
+      "id": "d7534e8d-53d9-4570-b987-0fd02a689fbd",
+      "cycle_id": "a920c0d3-4368-49cd-aa3d-b91bb69561c8",
+      "result": "failed",
+      "created_at": "2026-12-20T21:14:21.161Z",
+      "reviewer_id": "e1124eba-6a3a-485a-8f24-adb47cca5521"
+    }
+  ],
+  "event_runs": [
+    {
+      "event_id": "sm-90341d89579e977c0f0626fab3ed197468984d7022718fd31f30d64de933d964",
+      "issue_id": "f47c4ec804d34bc1983be1e739bd0150",
+      "run_id": "ef7ef048-2a95-409a-b784-9257ae838694",
+      "sha256": "82702446dbb364fb79812f67ff7c37ceec5959b28d0288a272d1ef9ee9d92ef1"
+    },
+    {
+      "event_id": "sm-dc1c70c32477d21f04fa91fa538981eac13ab5e6081eec29af1a711c4f496931",
+      "issue_id": "f47c4ec804d34bc1983be1e739bd0150",
+      "run_id": "5ab16c93-e846-4254-a523-85ecba3bdcf4",
+      "sha256": "82702446dbb364fb79812f67ff7c37ceec5959b28d0288a272d1ef9ee9d92ef1"
+    },
+    {
+      "event_id": "sm-bd767d238c948f23b6fcd9d013530ed23459ccdaaf69b648e02378954177949f",
+      "issue_id": "d7f65b5f1a584eb2855b554389c1c8f6",
+      "run_id": "4049e2e0-7fd5-4087-9222-9b5a931022cf",
+      "sha256": "82702446dbb364fb79812f67ff7c37ceec5959b28d0288a272d1ef9ee9d92ef1"
+    },
+    {
+      "event_id": "sm-043350eaac71f68529f1a93007b77a17608f19e0b03733df23e013f167431e31",
+      "issue_id": "f47c4ec804d34bc1983be1e739bd0150",
+      "run_id": "5e0c93cc-d890-49b6-b14a-a89f497746f1",
+      "sha256": "82702446dbb364fb79812f67ff7c37ceec5959b28d0288a272d1ef9ee9d92ef1"
+    },
+    {
+      "event_id": "sm-75add709fa21a068d35d546e4e45733c80538f256d41b8ecfed416cb8a1be713",
+      "issue_id": "f47c4ec804d34bc1983be1e739bd0150",
+      "run_id": "4fe782c8-1558-4dab-b298-3f9181775f5a",
+      "sha256": "f30009a5460f4ba1a91cd62a57533694f2e0edbeb40b57aabd4c3eafed1d0142"
+    }
+  ]
+}

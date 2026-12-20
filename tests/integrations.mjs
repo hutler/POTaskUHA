@@ -9,7 +9,9 @@ import { withProject, root, get, post, patch, cli, remote, tokenFile, mcp, send 
 import { configure, seedSources } from './sources.mjs'
 
 const live = process.env.POTASK_PILOT_HANDSHAKE === '1'
-const marker = name => resolve('target/pilot-next',name)
+const runTag = process.env.POTASK_PILOT_RUN ?? 'next'
+assert(/^[a-zA-Z0-9_-]{1,48}$/.test(runTag))
+const marker = name => resolve('target/pilot-'+runTag,name)
 async function until(check, tries=150) {
   for (let i=0;i<tries;i++) {
     const value=await check()

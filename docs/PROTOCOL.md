@@ -1,6 +1,6 @@
 # Проект контрактов POTaskUHA v1
 
-Пути, команды и сообщения ниже задают ожидаемое поведение версии 1.0. В сборке 0.4.0 доступны [операции M0–M2](API-M2.md), [планирование M3](PLANNING.md) и [поручения M4](DELEGATION.md). Их фактический каталог выводится командой `potask --json catalog`. Фактические версии и доступность операций соседних продуктов проверять по [источникам](design.md) и на стендах A5 и A6.
+Пути, команды и сообщения ниже задают ожидаемое поведение версии 1.0. В сборке 0.6.0 доступны [операции M0–M2](API-M2.md), [планирование M3](PLANNING.md), [поручения M4](DELEGATION.md), [проверка сборок M5](INTEGRATIONS.md) и [QA M6](QUALITY.md). Их фактический каталог выводится командой `potask --json catalog`. Фактические версии и доступность операций соседних продуктов проверять по [источникам](design.md) и на стендах A5 и A6.
 
 ## 1. Общие правила
 
@@ -27,9 +27,11 @@ HTTPS, JSON UTF-8, префикс `/api/v1`. Машинный клиент пе�
 | Контекст · M4 | GET T/context | task context | task_context |
 | Поручение · M4 | POST T/assignments, POST P/assignments/{id}/{action} | assignment create, claim, renew, submit, cancel | assignment_claim, assignment_renew, assignment_submit |
 | Предложение · M4 | POST T/proposals, POST P/proposals/{id}/decision | proposal create, proposal decide | proposal_create |
-| Происхождение · M5 | GET T/evidence | task evidence | task_evidence |
+| Сверка · M5 | GET P/connections, POST P/connections/sync | connection list, connection sync | — |
+| Изменения · M5 | GET P/changes, POST T/evidence | change list, evidence link | change_list |
+| Происхождение · M5 | GET T/evidence, POST P/packages | task evidence, package create | task_evidence |
 | Входящие · M6 | GET P/incidents, POST P/incidents/{id}/resolve | incident list, incident resolve | incident_list |
-| Проверка · M6 | POST T/candidates, POST T/verdicts | qa select, qa verdict | — |
+| Проверка · M6 | GET T/qa, POST T/qa/select, POST T/qa/verdict | qa get, qa select, qa verdict | qa_get |
 | Миграция · M7 | POST P/imports/plan, POST P/imports/{id}/apply | import plan, import apply | — |
 | Расширения · M8 | POST P/extensions/plan, POST P/extensions/apply | extension plan, extension apply | — |
 
@@ -126,7 +128,7 @@ CLI выдаёт ровно один объект в stdout, диагности�
     "sha256": "6c1000000000000000000000000000000000000000000000000000000000a28d"
   },
   "sources": [
-    {"kind":"git","repository":"client","oid":"2ac9e18000000000000000000000000000000000"},
+    {"kind":"git","instance":"git","repository":"client","oid":"2ac9e18000000000000000000000000000000000"},
     {"kind":"lode","instance":"source","depot":"game","branch":"main","revision":1841}
   ],
   "channel_at_selection": "QA"
