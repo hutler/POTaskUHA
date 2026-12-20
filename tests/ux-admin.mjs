@@ -98,9 +98,10 @@ try {
   await narrow()
   const fixture = resolve('tests/fixtures/jira-valid.csv')
   const valid = readFileSync(fixture, 'utf8')
-  async function preview(file) {
+  async function preview(file, afterSelection) {
     await p.fill('#jiraSource', 'tide-jira')
     await p.setInputFiles('#jiraFile', file)
+    if (afterSelection) await afterSelection()
     await submit('jiraSource')
     await p.waitForSelector('[data-map=people]')
     assert(!(await p.locator('[data-form=jiraMapping]').evaluate((f) => f.checkValidity())))
@@ -185,9 +186,24 @@ try {
   const epic = imported.rows.find((row) => row.old_key === 'OLD-1')
   await click(card(epic.task_key))
   await p.waitForSelector('dialog .old-keys:has-text("OLD-1")')
+  // Hold a live update started in the dialog until a different CSV is selected.
+  await idle()
+  const lastPage = /\/board\?limit=100&cursor=/
+  const paused = Promise.withResolvers()
+  await p.route(lastPage, route => paused.resolve(route), { times: 1 })
+  const started = p.waitForRequest(lastPage)
+  await api(base + '/tasks', { title: 'Параллельная работа' })
+  await started
+  const delayed = await paused.promise
   await escape()
   await act('jiraReset')
-  await preview(fixture)
+  await preview(fixture, async () => {
+    const finished = p.waitForEvent('requestfinished', request => request === delayed.request())
+    await delayed.continue()
+    await finished
+    await p.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+    assert.equal(await p.locator('#jiraFile').evaluate(input => input.files.length), 1)
+  })
   assert.equal(await n('unchanged'), 120)
   const epicPath = base + '/tasks/' + epic.task_id
   await api(epicPath, { title: 'Новая локация' }, (await api(epicPath)).revision, undefined, 'PATCH')

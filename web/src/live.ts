@@ -82,6 +82,9 @@ function startLive() {
           }
         }
         disconnected(false)
+        // A task dialog may have closed while its board pages were loading.
+        // Replacing the wizard DOM would discard the operator's selected file.
+        if (adminPage()) return
         const updated = all
         if (
           JSON.stringify([planning, notifications, tasks, members, teams, triage]) ===
