@@ -1,0 +1,100 @@
+{
+  "version": "1.0.0-rc.1",
+  "commit": "f58c94d55f12662f0a834adfa76efb6f7ccbaaf8",
+  "os": "linux",
+  "node": "v24.24.0",
+  "sha256": "f48d479b962aa2e8882618070f4a0378cdf85b4dd54e44dbdab4ef223db5d699",
+  "manifest": "998d0a3820405f0f0040eb9324d6176d8bb7a1e0f990494e75d0d363dfbeec54",
+  "steps": [
+    {
+      "test": "deploy",
+      "ok": true,
+      "ms": 1739
+    },
+    {
+      "test": "maintenance",
+      "ok": true,
+      "ms": 1165
+    },
+    {
+      "test": "update",
+      "ok": true,
+      "ms": 1731
+    },
+    {
+      "test": "audit",
+      "ok": true,
+      "ms": 4439
+    },
+    {
+      "test": "e2e",
+      "ok": true,
+      "ms": 2102
+    },
+    {
+      "test": "planning",
+      "ok": true,
+      "ms": 1985
+    },
+    {
+      "test": "delegation",
+      "ok": true,
+      "ms": 1108
+    },
+    {
+      "test": "integrations",
+      "ok": true,
+      "ms": 4778
+    },
+    {
+      "test": "gantt",
+      "ok": true,
+      "ms": 1000
+    },
+    {
+      "test": "imports",
+      "ok": true,
+      "ms": 1842
+    },
+    {
+      "test": "extensions",
+      "ok": true,
+      "ms": 2774
+    },
+    {
+      "test": "cli-writes",
+      "ok": true,
+      "ms": 304
+    },
+    {
+      "test": "ux-server",
+      "ok": true,
+      "ms": 22125
+    },
+    {
+      "test": "ux-board",
+      "ok": true,
+      "ms": 11850
+    },
+    {
+      "test": "ux-quality",
+      "ok": true,
+      "ms": 9220
+    },
+    {
+      "test": "ux-gantt",
+      "ok": true,
+      "ms": 8030
+    },
+    {
+      "test": "ux-admin",
+      "ok": true,
+      "ms": 8095
+    },
+    {
+      "test": "observe",
+      "ok": true,
+      "ms": 2403
+    }
+  ]
+}

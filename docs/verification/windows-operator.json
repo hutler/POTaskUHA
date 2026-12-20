@@ -1,0 +1,41 @@
+{
+  "mode": "automated",
+  "os": "win32",
+  "version": "1.0.0-rc.1",
+  "binary": "41da1ca84be73f10c4502ec2eeac23cd9a6b3bd7b8905f014d4946960fb5c4f4",
+  "passes": [
+    {
+      "existing": false,
+      "commands": [
+        "--version",
+        "doctor",
+        "deploy check",
+        "deploy plan",
+        "deploy apply",
+        "deploy check",
+        "deploy plan",
+        "support"
+      ],
+      "retries": 0,
+      "simulatedApprovals": 1,
+      "manualSteps": 0,
+      "ms": 507
+    },
+    {
+      "existing": true,
+      "commands": [
+        "--version",
+        "doctor",
+        "deploy check",
+        "deploy plan",
+        "deploy check",
+        "deploy plan",
+        "support"
+      ],
+      "retries": 0,
+      "simulatedApprovals": 0,
+      "manualSteps": 0,
+      "ms": 192
+    }
+  ]
+}

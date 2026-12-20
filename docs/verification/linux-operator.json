@@ -1,0 +1,41 @@
+{
+  "mode": "automated",
+  "os": "linux",
+  "version": "1.0.0-rc.1",
+  "binary": "f48d479b962aa2e8882618070f4a0378cdf85b4dd54e44dbdab4ef223db5d699",
+  "passes": [
+    {
+      "existing": false,
+      "commands": [
+        "--version",
+        "doctor",
+        "deploy check",
+        "deploy plan",
+        "deploy apply",
+        "deploy check",
+        "deploy plan",
+        "support"
+      ],
+      "retries": 0,
+      "simulatedApprovals": 1,
+      "manualSteps": 0,
+      "ms": 133
+    },
+    {
+      "existing": true,
+      "commands": [
+        "--version",
+        "doctor",
+        "deploy check",
+        "deploy plan",
+        "deploy check",
+        "deploy plan",
+        "support"
+      ],
+      "retries": 0,
+      "simulatedApprovals": 0,
+      "manualSteps": 0,
+      "ms": 88
+    }
+  ]
+}
