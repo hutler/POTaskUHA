@@ -147,6 +147,13 @@ pub async fn init(args: &Args) -> Result<Value> {
     if REQUIRED.iter().any(|name| root.join(name).exists()) {
         return Err(incomplete());
     }
+    let activation = activation_code();
+    Store::init(root, &activation).map_err(storage)?;
+    identity(args, &activation)
+}
+
+pub(crate) fn identity(args: &Args, activation: &str) -> Result<Value> {
+    let root = &args.data_dir;
     let mut names = vec!["localhost".to_string(), "127.0.0.1".into(), "::1".into()];
     let ip = args.listen.ip();
     if !ip.is_loopback() && !ip.is_unspecified() {
@@ -155,11 +162,9 @@ pub async fn init(args: &Args) -> Result<Value> {
     let identity = rcgen::generate_simple_self_signed(names).map_err(|_| internal())?;
     let cert = identity.cert.pem();
     let hash = format!("{:x}", Sha256::digest(cert.as_bytes()));
-    let activation = activation_code();
     write(root, "cert.pem", &cert)?;
     write(root, "key.pem", &identity.signing_key.serialize_pem())?;
-    write(root, "activation.txt", &activation)?;
-    Store::init(root, &activation).map_err(storage)?;
+    write(root, "activation.txt", activation)?;
     write(
         root,
         "installation.json",
@@ -220,11 +225,19 @@ async fn start_with(
     let hash = check(root)?;
     let _lock = locked(root)?;
     let config = tls(root).await?;
+    if potask_store::backup::paused(root).map_err(storage)? && !args.listen.ip().is_loopback() {
+        return Err(Fault::new(
+            "recovery_pending",
+            "До подтверждения восстановления используйте локальный адрес.",
+        ));
+    }
+    let version = crate::maintenance::schema(&crate::maintenance::open(root, false)?)?;
     let listener = TcpListener::bind(args.listen)
         .map_err(|_| Fault::new("listen_unavailable", "Порт занят или адрес недоступен"))?;
     let Some(handle) = handle else {
         return Ok(
-            json!({"status":"ready","cert_pem_sha256":hash,"listen":args.listen.to_string()}),
+            json!({"status":"ready","cert_pem_sha256":hash,"listen":args.listen.to_string(),"schema":version,
+                "migration_required":version!=potask_store::SCHEMA_VERSION,"version":env!("CARGO_PKG_VERSION")}),
         );
     };
     let store = Store::open(root).map_err(storage)?;

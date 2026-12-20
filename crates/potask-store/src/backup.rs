@@ -112,6 +112,14 @@ fn sanitize(root: &Path) -> Result<()> {
 /// Create a verified snapshot in a new or empty destination while the server
 /// is writing. No Store::open or source journal checkpoint is needed.
 pub fn create(root: &Path, destination: &Path) -> Result<Value> {
+    create_with_space(root, destination, free_space)
+}
+
+fn create_with_space(
+    root: &Path,
+    destination: &Path,
+    available: impl Fn(&Path) -> Result<u64>,
+) -> Result<Value> {
     let mut source = read_db(root)?;
     let shared = pin(root)?;
     shared.lock_shared()?;
@@ -129,8 +137,8 @@ pub fn create(root: &Path, destination: &Path) -> Result<Value> {
         let tx = source.transaction()?;
         version(&tx)?;
         let (db_size, files_size) = manifest::required_bytes(&tx, root)?;
-        capacity(free_space(root)?, db_size.saturating_mul(3))?;
-        capacity(free_space(target)?, db_size.saturating_add(files_size))?;
+        capacity(available(root)?, db_size.saturating_mul(3))?;
+        capacity(available(target)?, db_size.saturating_add(files_size))?;
         tx.backup(rusqlite::DatabaseName::Main, work.path().join(DB), None)?;
         tx.commit()?;
     }
@@ -138,7 +146,7 @@ pub fn create(root: &Path, destination: &Path) -> Result<Value> {
     sanitize(work.path())?;
     let sanitized = read_db(work.path())?;
     let (db_size, files_size) = manifest::required_bytes(&sanitized, root)?;
-    capacity(free_space(target)?, db_size.saturating_add(files_size))?;
+    capacity(available(target)?, db_size.saturating_add(files_size))?;
     storage::copy(&work.path().join(DB), &target.join(DB))?;
     manifest::copy_blobs(&sanitized, root, target)?;
     drop(sanitized);
@@ -171,7 +179,50 @@ fn invitation(db: &Connection, user: Option<&str>, code: &str) -> Result<()> {
 /// Materialize a trial installation. Host credentials are supplied separately
 /// by the CLI. There is deliberately no in-place restore or automatic resume.
 pub fn restore(snapshot: &Path, destination: &Path, activation: &str) -> Result<Value> {
+    restore_checked(snapshot, destination, activation, None)
+}
+
+/// Bind approval to the same manifest that verifies the staged bytes. A
+/// replacement snapshot with valid checksums must not inherit that approval.
+pub fn restore_approved(
+    snapshot: &Path,
+    destination: &Path,
+    activation: &str,
+    expected_checksum: &str,
+) -> Result<Value> {
+    restore_checked(snapshot, destination, activation, Some(expected_checksum))
+}
+
+fn restore_checked(
+    snapshot: &Path,
+    destination: &Path,
+    activation: &str,
+    expected: Option<&str>,
+) -> Result<Value> {
     let summary = Manifest::verify(snapshot).map_err(validated)?;
+    if expected.is_some_and(|checksum| checksum != summary.checksum) {
+        return Err(Error::new(
+            "plan_changed",
+            "Копия изменилась после подтверждения.",
+        ));
+    }
+    // Do not create a directory inside an existing verified snapshot.
+    let absolute = std::path::absolute(destination)?;
+    let parent = absolute
+        .ancestors()
+        .find(|p| p.exists())
+        .ok_or_else(|| Error::invalid("Проверьте путь восстановления."))?;
+    if parent.canonicalize()?.starts_with(snapshot.canonicalize()?)
+        || absolute
+            .strip_prefix(parent)
+            .map_err(|_| invalid())?
+            .components()
+            .any(|c| matches!(c, std::path::Component::ParentDir))
+    {
+        return Err(Error::invalid(
+            "Восстановление требует отдельного каталога вне копии.",
+        ));
+    }
     let stage = storage::stage(destination)?;
     let target = stage.path();
     capacity(free_space(target)?, summary.total())?;
@@ -181,8 +232,11 @@ pub fn restore(snapshot: &Path, destination: &Path, activation: &str) -> Result<
         let mut db = connect(target, false)?;
         db.pragma_update(None, "journal_mode", "WAL")?;
         let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let owner=tx.query_row("SELECT id,username FROM users WHERE admin=1 AND owner_id IS NULL ORDER BY id LIMIT 1",
-            [],|r|Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?))).optional()?;
+        let owner = tx.query_row(
+            "SELECT id,username FROM users WHERE admin=1 AND owner_id IS NULL ORDER BY id LIMIT 1",
+            [],
+            |r| Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?)),
+        ).optional()?;
         if owner.is_none() && tx.prepare("SELECT 1 FROM users LIMIT 1")?.exists([])? {
             return Err(invalid());
         }
@@ -195,6 +249,13 @@ pub fn restore(snapshot: &Path, destination: &Path, activation: &str) -> Result<
         owner.map(|(_, username)| username)
     };
     drop(Store::open(target)?);
+    {
+        let db = connect(target, false)?;
+        let busy: i64 = db.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |r| r.get(0))?;
+        if busy != 0 {
+            return Err(Error::new("busy", "Не удалось завершить восстановление."));
+        }
+    }
     summary.check_data(target, false).map_err(validated)?;
     storage::publish(stage, destination, DB)?;
     let mut result = summary.report("restored");
@@ -244,4 +305,29 @@ pub fn resume(root: &Path) -> Result<Value> {
     }
     tx.commit()?;
     Ok(json!({"status":"resumed","paused":false}))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn no_space_before_publish_keeps_previous_snapshot() {
+        let host = tempfile::tempdir().unwrap();
+        let out = tempfile::tempdir().unwrap();
+        Store::init(host.path(), "one-time").unwrap();
+        let first = out.path().join("valid");
+        create(host.path(), &first).unwrap();
+        let verified = verify(&first).unwrap();
+        let next = out.path().join("next");
+        let attempts = std::cell::Cell::new(0);
+        let failure = create_with_space(host.path(), &next, |_| {
+            attempts.set(attempts.get() + 1);
+            Ok(if attempts.get() < 3 { u64::MAX } else { 0 })
+        })
+        .unwrap_err();
+        assert_eq!(failure.code, "insufficient_space");
+        assert_eq!(verified, verify(&first).unwrap());
+        assert_eq!(fs::read_dir(next).unwrap().count(), 0);
+    }
 }

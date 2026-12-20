@@ -111,7 +111,20 @@ fn restores_data_without_credentials_and_requires_new_owner() {
     assert!(!snap.join("key.pem").exists());
     let check = backup::verify(&snap).unwrap();
     assert_eq!(report["checksum"], check["checksum"]);
-    let recovered = backup::restore(&snap, &target, "new-code").unwrap();
+    assert_eq!(
+        backup::restore_approved(&snap, &target, "new-code", "wrong")
+            .unwrap_err()
+            .code,
+        "plan_changed"
+    );
+    assert!(!target.exists());
+    let recovered = backup::restore_approved(
+        &snap,
+        &target,
+        "new-code",
+        check["checksum"].as_str().unwrap(),
+    )
+    .unwrap();
     assert_eq!(recovered["counts"], report["counts"]);
     assert_eq!(recovered["owner"], "lead");
     assert!(backup::paused(&target).unwrap());
@@ -179,6 +192,8 @@ fn damaged_or_occupied_targets_are_never_published() {
     let file = s.upload(1);
     backup::create(s.root.path(), &snap).unwrap();
     let manifest = fs::read(snap.join("manifest.json")).unwrap();
+    assert!(backup::restore(&snap, &snap.join("nested"), "code").is_err());
+    assert!(backup::verify(&snap).is_ok());
     assert_eq!(
         backup::create(s.root.path(), &snap).unwrap_err().code,
         "target_not_empty"
@@ -208,6 +223,118 @@ fn damaged_or_occupied_targets_are_never_published() {
     }
     fs::write(snap.join("stray"), "extra").unwrap();
     assert_eq!(backup::verify(&snap).unwrap_err().code, "backup_invalid");
+}
+
+#[test]
+fn preview_and_schema_are_verified_before_restore() {
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    use std::io::Cursor;
+    let s = Site::new();
+    let out = tempfile::tempdir().unwrap();
+    let first = out.path().join("first");
+    let mut image = Cursor::new(Vec::new());
+    image::DynamicImage::new_rgb8(4, 4)
+        .write_to(&mut image, image::ImageFormat::Png)
+        .unwrap();
+    let uploaded=s.ok("attachment.add",json!({"task_id":s.task,"name":"image.png","content_base64":STANDARD.encode(image.into_inner())}));
+    let report = backup::create(s.root.path(), &first).unwrap();
+    assert_eq!(report["file_count"], 2);
+    assert_eq!(report["counts"]["attachments"], 1);
+    let preview = first
+        .join("attachments")
+        .join(format!("{}.png", uploaded["id"].as_str().unwrap()));
+    fs::write(preview, "bad preview").unwrap();
+    assert_eq!(backup::verify(&first).unwrap_err().code, "backup_invalid");
+    let db = Connection::open(s.root.path().join("potask.db")).unwrap();
+    db.execute_batch("CREATE TRIGGER unwanted AFTER INSERT ON comments BEGIN SELECT 1; END;")
+        .unwrap();
+    assert_eq!(
+        backup::create(s.root.path(), &out.path().join("unexpected"))
+            .unwrap_err()
+            .code,
+        "backup_invalid"
+    );
+    db.pragma_update(None, "user_version", 999).unwrap();
+    assert_eq!(
+        backup::create(s.root.path(), &out.path().join("future"))
+            .unwrap_err()
+            .code,
+        "unsupported_version"
+    );
+}
+
+#[test]
+fn qa_history_and_queued_work_survive_without_active_leases() {
+    let s = Site::new();
+    let out = tempfile::tempdir().unwrap();
+    let snap = out.path().join("snap");
+    let restored = out.path().join("fresh");
+    let invite = s.ok("member.add", json!({"username":"inspector","role":"qa"}));
+    let qa = activate(&s.store, "inspector", invite["code"].as_str().unwrap());
+    let item = s.ok(
+        "task.create",
+        json!({"type":"bug","title":"Маяк","qa_required":true}),
+    );
+    let build = s.ok(
+        "package.create",
+        json!({"name":"WinBuild","platform":"Win64","sha256":"a".repeat(64),"size":42}),
+    );
+    let view = s.ok(
+        "qa.select",
+        json!({"task_id":item["id"],"candidate_id":build["id"],"expected_revision":1}),
+    );
+    s.store
+        .call(
+            "qa.verdict",
+            &qa,
+            json!({"task_id":item["id"],"candidate_id":build["id"],"project_id":s.project,
+        "cycle_id":view["cycle_id"],"result":"passed","scenario":"Пройти мост",
+        "expected_revision":view["revision"],"idempotency_key":key()}),
+        )
+        .unwrap();
+    let before = s.ok("qa.get", json!({"task_id":item["id"]}));
+    let agent = s.ok(
+        "agent.create",
+        json!({"name":"runner","scopes":["task.get"]}),
+    );
+    let conn = Connection::open(s.root.path().join("potask.db")).unwrap();
+    conn.execute(
+        "INSERT INTO assignments(id,project,task,created_by,agent,goal,created_at,deadline,generation,lease_until,status)
+         SELECT 'test',?1,?2,id,?3,'follow-up','2026-01-02T03:04:05Z',unixepoch()+600,7,unixepoch()+300,'running' FROM users WHERE admin=1",
+        rusqlite::params![s.project.as_str(),s.task.as_str(),agent["agent_id"].as_str()]).unwrap();
+    backup::create(s.root.path(), &snap).unwrap();
+    let result = backup::restore(&snap, &restored, "new-code").unwrap();
+    assert_eq!(result["counts"]["qa_cycles"], 1);
+    assert_eq!(result["counts"]["verdicts"], 1);
+    assert_eq!(result["counts"]["assignments"], 1);
+    let fresh = Connection::open(restored.join("potask.db")).unwrap();
+    assert!(fresh.prepare("SELECT 1 FROM assignments WHERE status='queued' AND generation=8 AND lease_until IS NULL AND agent IS NULL").unwrap().exists([]).unwrap());
+    let store = Store::open(&restored).unwrap();
+    let token = activate(&store, "lead", "new-code");
+    let after = store
+        .call(
+            "qa.get",
+            &token,
+            json!({"task_id":item["id"],"project_id":s.project}),
+        )
+        .unwrap();
+    assert_eq!(before, after);
+    let blocked = store
+        .call(
+            "task.create",
+            &token,
+            json!({"title":"After restore","project_id":s.project,"idempotency_key":key()}),
+        )
+        .unwrap_err();
+    assert_eq!(blocked.code, "recovery_pending");
+    backup::resume(&restored).unwrap();
+    store
+        .call(
+            "task.create",
+            &token,
+            json!({"title":"After restore","project_id":s.project,"idempotency_key":key()}),
+        )
+        .unwrap();
 }
 
 #[test]

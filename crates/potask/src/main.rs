@@ -1,7 +1,9 @@
 mod assets;
 mod client;
+mod deploy;
 mod http;
 mod local;
+mod maintenance;
 mod mcp;
 use clap::Parser;
 use potask_ops::{Fault, envelope, operation};
@@ -13,7 +15,7 @@ type Result<T> = std::result::Result<T, Fault>;
 #[derive(Parser, Debug)]
 #[command(
     version,
-    about = "POTaskUHA · init, doctor, serve, activation renew, mcp, catalog или операция из каталога",
+    about = "POTaskUHA · init, doctor, serve, deploy, support, backup, restore, recovery, rotate, update, activation renew, mcp, catalog или операция из каталога",
     after_help = "Примеры: potask init | potask serve | potask --json catalog | potask --token-file user.token project list"
 )]
 struct Args {
@@ -61,7 +63,26 @@ async fn run(args: Args, request_id: &str) -> Result<Value> {
         args.command.clone()
     };
     match name.as_str() {
+        "backup.create" | "backup.verify" | "restore.plan" | "restore.apply" | "rotate.plan"
+        | "rotate.apply" | "recovery.invite" | "recovery.resume" | "support" | "support.probe" => {
+            if args.token_file.is_some() || args.project.is_some() || args.task.is_some() {
+                return Err(Fault::input(
+                    "Для локального обслуживания не передавайте проектные ключи.",
+                ));
+            }
+            maintenance::run(&args, &name, &client::read_input(&args)?).await
+        }
         "init" => local::init(&args).await,
+        #[cfg(windows)]
+        "service" => deploy::service(),
+        "deploy.plan" | "deploy.apply" | "deploy.check" => {
+            deploy::run(
+                &args,
+                args.action.as_deref().unwrap_or_default(),
+                &client::read_input(&args)?,
+            )
+            .await
+        }
         "activation.renew" => local::renew(&args),
         "doctor" | "serve" => local::start(&args, name == "serve").await,
         "catalog" => Ok(

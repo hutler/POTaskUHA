@@ -21,6 +21,16 @@ jobs:
       - run: rustup toolchain install stable --profile minimal --component rustfmt,clippy
       - run: rustup default stable
       - run: node scripts/ci.mjs
+      - name: Exercise Windows service on a disposable runner
+        if: runner.os == 'Windows' && github.event_name == 'push'
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: node tests/service-ci.mjs target/debug/potask.exe
+      - name: Exercise systemd service on a disposable runner
+        if: runner.os == 'Linux' && github.event_name == 'push'
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: sudo --preserve-env=GITHUB_ACTIONS,RUNNER_ENVIRONMENT "$(command -v node)" tests/service-ci.mjs target/debug/potask
       - run: node tests/cli-writes.mjs
       - run: npm --prefix web run test:ux
       - run: node tests/ux-server.mjs

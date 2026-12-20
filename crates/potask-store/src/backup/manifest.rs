@@ -35,7 +35,7 @@ pub(super) struct Manifest {
     database: FileHash,
     files: Index,
     counts: Counts,
-    checksum: String,
+    pub(super) checksum: String,
 }
 
 impl Manifest {
@@ -143,8 +143,33 @@ fn check_portable(db: &Connection) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn inventory(db: &Connection) -> Result<Counts> {
+// user_version alone cannot detect an extra trigger or a missing constraint.
+// Compare the executable schema to this build, independent of OS line endings
+// and optional query indexes installed when Store::open is first called.
+fn definitions(db: &Connection) -> Result<BTreeSet<String>> {
+    let mut statement = db.prepare(
+        "SELECT sql FROM sqlite_schema WHERE type IN ('trigger','table','view')
+         AND name NOT GLOB 'sqlite_*' AND sql IS NOT NULL",
+    )?;
+    let rows = statement.query_map([], |r| r.get::<_, String>(0))?;
+    Ok(rows
+        .map(|r| r.map(|sql| sql.replace("\r\n", "\n")))
+        .collect::<rusqlite::Result<_>>()?)
+}
+
+fn check_schema(db: &Connection) -> Result<()> {
     version(db)?;
+    let reference = Connection::open_in_memory()?;
+    reference.execute_batch(include_str!("../v1.sql"))?;
+    migrate(&reference)?;
+    if definitions(db)? != definitions(&reference)? {
+        return Err(invalid());
+    }
+    Ok(())
+}
+
+pub(super) fn inventory(db: &Connection) -> Result<Counts> {
+    check_schema(db)?;
     let check: String = db.pragma_query_value(None, "integrity_check", |r| r.get(0))?;
     if check != "ok" || db.prepare("PRAGMA foreign_key_check")?.exists([])? {
         return Err(invalid());

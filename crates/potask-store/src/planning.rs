@@ -703,7 +703,7 @@ fn conditions(ctx: &Request, query: &Value) -> (String, Vec<Sql>) {
     }
     if let Some(blocked) = query["blocked"].as_bool() {
         clause.push_str(" AND (length(trim(coalesce(json_extract(t.fields,'$.block_reason'),'')))>0 OR EXISTS(
-             SELECT 1 FROM links l JOIN tasks b ON b.id=l.source AND b.project=l.project
+             SELECT 1 FROM links l INDEXED BY link_back CROSS JOIN tasks b ON b.id=l.source AND b.project=l.project
              WHERE l.project=t.project AND l.target=t.id AND l.kind='blocks' AND b.status!='done'))=?");
         values.push(Sql::Integer(i64::from(blocked)));
     }
@@ -750,12 +750,12 @@ fn search(ctx: &Request) -> Result<Value> {
         }
     }
     let sql=format!("SELECT t.id,t.key,t.kind,t.status,t.revision,t.archived,t.fields,EXISTS(
-        SELECT 1 FROM links l JOIN tasks b ON b.project=l.project AND b.id=l.source
+        SELECT 1 FROM links l INDEXED BY link_back CROSS JOIN tasks b ON b.project=l.project AND b.id=l.source
         WHERE l.target=t.id AND l.project=t.project AND l.kind='blocks' AND b.status!='done'
         ),pl.sprint,pl.rank,(SELECT a.id FROM attachments a WHERE a.project=t.project AND a.task=t.id
           AND json_extract(a.metadata,'$.preview')=1 ORDER BY a.rowid LIMIT 1),
         (SELECT json_group_array(b.id ORDER BY b.number)
-         FROM links l JOIN tasks b ON b.project=l.project AND b.id=l.source
+         FROM links l INDEXED BY link_back CROSS JOIN tasks b ON b.project=l.project AND b.id=l.source
          WHERE l.project=t.project AND l.target=t.id AND l.kind='blocks' AND b.archived=0),
         (SELECT json_group_array(alias ORDER BY alias)
          FROM import_aliases WHERE project=t.project AND task=t.id)

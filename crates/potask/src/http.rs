@@ -200,6 +200,14 @@ async fn execute(server: Server, req: Request, id: &str) -> Result<Response> {
         return events(server, token, payload).await;
     }
     let store = server.store;
+    // Keep room for the single writer and live subscriptions when a burst of
+    // board reads arrives. Waiting here does not hold a connection or a thread.
+    static READS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(4);
+    let _slot = if op.writes() {
+        None
+    } else {
+        Some(READS.acquire().await.map_err(|_| internal())?)
+    };
     let preview = payload["preview"] == true;
     payload["request_id"] = json!(id);
     let (mut data, queue, writer) =
@@ -265,6 +273,10 @@ async fn execute(server: Server, req: Request, id: &str) -> Result<Response> {
     Ok(response)
 }
 async fn read_events(store: &Store, token: &str, payload: &Value) -> Result<Value> {
+    // All subscribers wake on the same watch notification. Bound simultaneous
+    // SQLite calls while checking each subscriber's own access and cursor.
+    static FEED: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(2);
+    let _slot = FEED.acquire().await.map_err(|_| internal())?;
     let (store, token, input) = (store.clone(), token.to_owned(), payload.clone());
     tokio::task::spawn_blocking(move || store.call("event.read", &token, input))
         .await

@@ -137,8 +137,9 @@ function tokenFile(token) {
   return file
 }
 
-async function startServer() {
-  server = startChild([...local(), 'serve'])
+async function startServer(dir = root) {
+  ca = readFileSync(join(dir, 'cert.pem'))
+  server = startChild([...local(dir), 'serve'])
   server.stdout.resume()
   for (let retry = 0; retry < 100; ++retry) {
     assert.equal(server.status(), null, 'serve exited prematurely')

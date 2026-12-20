@@ -36,7 +36,7 @@ pub(super) fn resolve(ctx: &Request, key: &str) -> Result<String> {
 
 pub(super) const SELECT_TASK: &str =
     "SELECT t.id,t.key,t.kind,t.status,t.revision,t.archived,t.fields, EXISTS(
-    SELECT 1 FROM links l JOIN tasks b ON b.project=l.project AND b.id=l.source
+    SELECT 1 FROM links l INDEXED BY link_back CROSS JOIN tasks b ON b.project=l.project AND b.id=l.source
     WHERE l.target=t.id AND l.project=t.project AND l.kind='blocks' AND b.status!='done'
     ) FROM tasks t WHERE t.project=?";
 
@@ -330,7 +330,7 @@ pub(super) fn change(ctx: &Request, id: &str, t: &Value) -> Result<Value> {
 }
 fn list_links(ctx: &Request, id: &str) -> Result<Vec<Value>> {
     let sql = "SELECT l.id,l.kind,l.source=t.id,t.id,t.key
-             FROM links l JOIN tasks t ON t.project=l.project
+             FROM links l CROSS JOIN tasks t ON t.project=l.project
              AND t.id=CASE WHEN l.source=? THEN l.target ELSE l.source END
              WHERE l.project=? AND (l.source=? OR l.target=?) ORDER BY l.rowid";
     let rows = |r: &rusqlite::Row<'_>| {

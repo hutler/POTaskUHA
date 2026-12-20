@@ -188,7 +188,7 @@ fn snapshot(ctx: &Request, id: &str) -> Result<Snapshot> {
         "SELECT l.id,t.key,t.status,t.revision,
         CASE WHEN l.target=? AND l.kind='blocks' THEN 'blocked_by'
              WHEN l.target=? AND l.kind='duplicate' THEN 'duplicated_by' ELSE l.kind END
-        FROM links l JOIN tasks t ON t.project=l.project AND
+        FROM links l CROSS JOIN tasks t ON t.project=l.project AND
         t.id=CASE WHEN l.source=? THEN l.target ELSE l.source END
         WHERE l.project=? AND (l.source=? OR l.target=?) AND t.archived=0 ORDER BY l.id",
         params![id, id, id, ctx.project, id, id],
