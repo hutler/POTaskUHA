@@ -1,4 +1,34 @@
+const profileNames = {
+  standard: 'Обычный баг · ручная проверка',
+  logic: 'Логика · автотест',
+  animation: 'Анимация · автотест и GPU',
+  camera: 'Камера · ручная проверка и GPU',
+  graphics: 'Графика · GPU',
+  regression: 'Регрессия · повтор исходного сценария',
+}
+type QAProfile = keyof typeof profileNames
+const checkNames = {
+  manual: 'Ручная проверка',
+  automation: 'Автотест',
+  gpu: 'Визуальная проверка на GPU',
+  regression: 'Повтор исходного сценария',
+}
+type CheckKind = keyof typeof checkNames
+interface QACheck {
+  kind: CheckKind
+  profile: QAProfile
+  scenario: string
+  result: 'passed' | 'failed'
+  reviewer: string
+  created_at: string
+  device?: string
+  graphics_api?: string
+  expected?: string
+  actual?: string
+  comment?: string
+}
 interface Verdict {
+  checks: QACheck[]
   id: string
   candidate: BuildSnapshot
   cycle_id: string | number
@@ -10,6 +40,9 @@ interface Verdict {
   created_at: string
 }
 interface Quality {
+  profile: QAProfile
+  required_checks: CheckKind[]
+  checks: QACheck[]
   task_id: string
   revision: number
   required: boolean
@@ -69,21 +102,85 @@ function canChoose(b: BuildSnapshot) {
 function observedRow(i: Incident) {
   return `<article class="qa-origin">
   <div class="row wrap">
-   <strong class="grow">${x(observed(i))}</strong>
+   <strong class="grow">Shnir · ${x(i.issue_id)} · ${x(observed(i))}</strong>
    <span class="event-count">Событий <b>${i.count}</b></span>
   </div>
   ${regression(i)}
   <div class="row wrap">${incidentMeta(i)}${i.observed ? buildDetails(i.observed) : ''}</div>
  </article>`
 }
+function proofLine(b: BuildSnapshot) {
+  const revisions = b.sources.filter((s) => s.kind === 'lode').map((s) => 'Lode ' + sourceLabel(s))
+  const run =
+    b.origin === 'smelter' ? 'Smelter ' + b.run_id + ' · попытка ' + (b.attempt_id || '—') : 'Ручной пакет'
+  return `<div class="qa-proof">${x(joined([...revisions, run, b.platform]))}
+    <div>${x(b.package.name)} · <code title="${x(b.package.sha256)}">${x(b.package.sha256.slice(0, 12))}</code></div></div>`
+}
+function newerRevision(b: BuildSnapshot) {
+  for (const src of b.sources) {
+    if (src.kind !== 'lode' || src.revision == null || isShelf(src)) continue
+    let latest = src.revision
+    for (const { source: other } of inspection.evidence?.changes ?? []) {
+      if (
+        other.kind === 'lode' &&
+        !isShelf(other) &&
+        other.instance === src.instance &&
+        other.depot === src.depot &&
+        other.branch === src.branch &&
+        other.revision != null
+      )
+        latest = Math.max(latest, other.revision)
+    }
+    if (latest > src.revision)
+      return `<p class="warning qa-newer">С задачей связана r${x(latest)}. Результат QA относится к r${x(src.revision)}.</p>`
+  }
+  return ''
+}
+function checkRow(kind: CheckKind, c?: QACheck) {
+  const state = !c ? 'Ожидается' : c.result === 'passed' ? 'Пройдено' : 'Отказ'
+  return `<div class="qa-check">
+    <div class="row wrap"><b class="grow">${x(checkNames[kind])}</b>
+    <span class="proof ${!c ? 'missing' : c.result === 'passed' ? 'confirmed' : 'mismatch'}">${state}</span></div>
+    ${
+      c
+        ? `<small>${x(joined([c.reviewer, date(c.created_at), c.device, c.graphics_api]))}</small>
+    <p class="prose">${x(c.scenario)}</p>
+    ${c.expected ? `<p>Ожидалось · ${x(c.expected)}</p><p>Получилось · ${x(c.actual)}</p>` : ''}
+    ${c.comment ? `<p>${c.result === 'failed' ? 'Причина' : 'Комментарий'} · ${x(c.comment)}</p>` : ''}`
+        : ''
+    }
+  </div>`
+}
+function checkSummary(t: Task, qa: Quality) {
+  const last = qa.verdicts[0]
+  if (t.status === 'done' && !qa.checks.length)
+    return last ? `<p>Тип проверки не указан · ${x(last.reviewer)}</p><p>${x(last.scenario)}</p>` : ''
+  const rejected = !qa.candidate_id && last?.result === 'failed'
+  return `<div class="qa-list">
+    ${rejected ? `<b>Последний отказ</b>${verdictRow(last)}` : ''}
+    <small>Профиль · ${x(profileNames[qa.profile])}</small>
+    ${qa.required_checks
+      .map((k) =>
+        checkRow(
+          k,
+          qa.checks.find((c) => c.kind === k),
+        ),
+      )
+      .join('')}
+    <small>Проверка задачи не даёт разрешения на выпуск.</small>
+  </div>`
+}
 function verdictRow(v: Verdict) {
   const passed = v.result === 'passed'
   return `<article class="verdict">
    <div class="row wrap"><span class="proof ${passed ? 'confirmed' : 'mismatch'}">${passed ? 'Пройдено' : 'Не пройдено'}</span>
     <strong>${x(v.reviewer)}</strong><small>${date(v.created_at)}</small></div>
-   <p>${x(v.scenario)}</p>
-   ${v.comment ? `<p>${passed ? 'Комментарий' : 'Причина'} · ${x(v.comment)}</p>` : ''}
-   ${v.candidate ? `<small>${x(buildLabel(v.candidate))}</small>${buildDetails(v.candidate)}` : '<small>Пакет недоступен</small>'}
+   ${
+     v.checks?.length
+       ? v.checks.map((c) => checkRow(c.kind, c)).join('')
+       : `<small>Тип проверки не указан</small><p>${x(v.scenario)}</p>${v.comment ? `<p>${x(v.comment)}</p>` : ''}`
+   }
+   ${v.candidate ? proofLine(v.candidate) + buildDetails(v.candidate) : '<small>Пакет недоступен</small>'}
  </article>`
 }
 function qualityPane(t: Task) {
@@ -105,9 +202,11 @@ function qualityPane(t: Task) {
    <small>${t.status === 'done' ? 'Проверено в' : 'Проверять в'}</small>
    ${
      b
-       ? `<div class="row wrap"><strong class="grow">${x(buildLabel(b))}</strong>${qualityBadge(b)}</div>${buildDetails(b)}`
+       ? `${proofLine(b)}${qualityBadge(b)}${buildDetails(b)}`
        : `<p>${qa.candidate_id ? 'Пакет недоступен' : 'Пакет не выбран'}</p>`
    }
+   ${b && t.status === 'done' ? newerRevision(b) : ''}
+   ${checkSummary(t, qa)}
    ${active && !qa.manual_allowed && !b ? '<small>Для проверки нужен пакет с подтверждённым составом.</small>' : ''}
    ${active && ready && !approve ? '<small>Вердикт оставляет участник с ролью QA.</small>' : ''}
    ${
@@ -162,22 +261,59 @@ async function manualBuild(data: Record<string, string>) {
 }
 function verdictDialog() {
   const qa = inspection.qa!
+  const pending = qa.required_checks.filter((k) => !qa.checks.some((c) => c.kind === k))
+  const choices = Object.fromEntries(pending.map((k) => [k, checkNames[k]]))
   modal(
     'Вердикт QA',
     `${backToTask()}
   ${buildTile(qa.candidate!)}
   <form data-form="verdict" data-rev="${detail!.revision}">
-   <label>Сценарий<textarea name="scenario" required autofocus></textarea></label>
+   <label>Этап проверки<select name="check_kind" required>${opts(choices, pending[0])}</select></label>
+   <fieldset id="gpuFields" hidden disabled>
+    <legend>Визуальная приёмка</legend>
+    <small>Запустите выбранный пакет на GPU. NullRHI не выводит изображение.</small>
+    <label>Устройство<input name="device" required placeholder="Например, GeForce RTX 4070"></label>
+    <label>Графический API<select name="graphics_api" required>
+      <option value="">Выберите API</option>${['D3D11', 'D3D12', 'Vulkan', 'Metal', 'OpenGL', 'OpenGL ES', 'WebGPU'].map((a) => `<option>${a}</option>`).join('')}
+    </select></label>
+   </fieldset>
+   <label>Сценарий и шаги воспроизведения<textarea name="scenario" required autofocus>${x(detail?.steps)}</textarea></label>
    <label>Результат<select id="qaResult" name="result" required>
     <option value="">Выберите результат</option>
-    <option value="passed">Пройдено · завершить задачу</option>
+    <option value="passed">${pending.length > 1 ? 'Пройдено · продолжить проверку' : 'Пройдено · завершить задачу'}</option>
     <option value="failed">Не пройдено · вернуть в работу</option>
    </select></label>
+   <fieldset id="failureFields" hidden disabled>
+     <legend>Для разработчика</legend>
+     <label>Ожидалось<textarea name="expected" required>${x(detail?.expected)}</textarea></label>
+     <label>Получилось<textarea name="actual" required></textarea></label>
+   </fieldset>
    <label><span id="commentLabel">Комментарий</span><textarea name="comment"></textarea></label>
    ${saveButtons('Сохранить вердикт')}
   </form>`,
     true,
   )
+  configureCheck()
+}
+function configureCheck() {
+  const form = one<HTMLFormElement>('[data-form=verdict]')
+  const failed = one<HTMLSelectElement>('#qaResult', form).value === 'failed'
+  const kind = one<HTMLSelectElement>('[name=check_kind]', form).value as CheckKind
+  const gpu = one<HTMLFieldSetElement>('#gpuFields', form)
+  gpu.disabled = gpu.hidden = kind !== 'gpu'
+  const failure = one<HTMLFieldSetElement>('#failureFields', form)
+  failure.disabled = failure.hidden = !failed
+  one<HTMLTextAreaElement>('[name=comment]', form).required = failed
+  one('#commentLabel').textContent = failed ? 'Причина отказа' : 'Комментарий'
+  one<HTMLTextAreaElement>('[name=scenario]', form).placeholder = {
+    automation: 'Название автотеста, режим запуска и результат',
+    gpu:
+      inspection.qa?.profile === 'camera'
+        ? 'Поворот, смена плана и переходы камеры'
+        : 'Сцена, движение, переходы и видимые артефакты',
+    regression: 'Как повторили исходный сбой и что изменилось',
+    manual: 'Опишите действия в порядке выполнения',
+  }[kind]
 }
 async function postQA(action: 'select' | 'verdict', data: Record<string, unknown>, rev: number) {
   const t = detail!

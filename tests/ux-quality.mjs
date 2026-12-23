@@ -96,7 +96,7 @@ try {
   const primary = 'dialog .primary'
   const nav = (page, id) => click('nav [data-id="' + id + '"]', page)
   const incidentPath = base + '/incidents'
-  const fixture = await seedSources(root, project.id, issue.key)
+  const fixture = await seedSources(root, project.id, issue.key, 4)
   await p.reload()
   await nav(p, 'incidents')
   await act('syncSources')
@@ -120,6 +120,11 @@ try {
   await click(primary)
   await p.waitForSelector('dialog h1:has-text("маяка")')
   await p.waitForSelector('.qa-origin')
+  await act('edit')
+  await p.selectOption('dialog [name=qa_profile]', 'animation')
+  await click(primary)
+  await p.waitForSelector('.qa-list:has-text("Анимация")')
+  assert.equal((await api(task + '/qa')).profile, 'animation')
   await overflow()
   await escape()
   await act('createIncident')
@@ -251,6 +256,7 @@ try {
   )
   await p.waitForSelector(action('verdict'))
   const scenario = 'Трижды загрузить сохранение у маяка на Win64.'
+  await p.waitForSelector('.qa-proof:has-text("Lode"):has-text("try-1")')
   await act('verdict')
   await p.fill('dialog [name=scenario]', scenario)
   await p.selectOption('#qaResult', 'passed')
@@ -267,9 +273,13 @@ try {
   await p.fill('dialog [name=scenario]', scenario)
   await p.selectOption('#qaResult', 'failed')
   assert(await p.locator('dialog [name=comment]').evaluate((el) => el.required))
+  await p.fill('dialog [name=expected]', 'Повторно загружается сцена маяка')
+  await p.fill('dialog [name=actual]', 'Окно игры закрылось')
   await p.fill('dialog [name=comment]', 'На второй загрузке игра закрылась.')
   await click(primary)
   await p.waitForSelector('.quality .in_progress')
+  await p.waitForSelector('.qa-list:has-text("Окно игры закрылось")')
+  await p.waitForSelector('.qa-list .qa-proof:has-text("try-1")')
   await act('pickBuild')
   await click(pkgSelector + ' ' + action('choose'))
   await p.waitForSelector(action('verdict'))
@@ -281,17 +291,37 @@ try {
   await overflow()
   await act('verdict')
   await overflow()
-  await p.fill('dialog [name=scenario]', scenario)
+  await p.fill('dialog [name=scenario]', 'Автотест сцены · NullRHI')
   await p.selectOption('#qaResult', 'passed')
   await click(primary)
+  await p.waitForSelector('.qa-check:has-text("NullRHI")')
+  assert.equal((await api(task)).status, 'in_review')
+  assert.equal((await api(task + '/qa')).verdicts.length, 1)
+  await act('verdict')
+  assert.equal(await p.inputValue('dialog [name=check_kind]'), 'gpu')
+  await p.fill('dialog [name=scenario]', scenario)
+  await p.selectOption('#qaResult', 'passed')
+  assert.equal(await p.locator('dialog [data-form=verdict]').evaluate((form) => form.checkValidity()), false)
+  await p.fill('dialog [name=device]', 'GeForce RTX 4070')
+  await p.selectOption('dialog [name=graphics_api]', 'D3D12')
+  await overflow()
+  await click(primary)
   await p.waitForSelector('.quality .done')
+  await p.waitForSelector('.qa-list:has-text("GeForce RTX 4070"):has-text("D3D12")')
+  await overflow()
   await click('.verdicts summary')
   assert.equal(await p.locator('.verdict').count(), 2)
   await overflow()
   const final = await api(task + '/qa')
   assert.deepEqual(final.verdicts.map((v) => v.result).sort(), ['failed', 'passed'])
+  assert.deepEqual(
+    final.checks.map((c) => c.kind),
+    ['automation', 'gpu'],
+  )
   assert(final.verdicts.every((v) => v.candidate_id === candidate.id))
-  console.log('QA: stale rejection with preserved text, failure, reselection, acceptance, 390/1440 OK')
+  console.log(
+    'QA: stale form, structured rejection, reselection, NullRHI pending, simulated GPU approval, 390/1440 OK',
+  )
   await qaCtx.close()
   p = owner
   await p.bringToFront()
@@ -313,6 +343,10 @@ try {
     package_sha256: undefined,
   }
   fixture.write('shnir', 'crash', 'tide', [...fixture.events, delayed, unknown, reopened, reopened])
+  fixture.write('lode', 'source', 'game', [
+    ...fixture.lode,
+    { branch: 'main', revision: 5, message: issue.key + ' follow-up' },
+  ])
   await nav(p, 'incidents')
   await act('syncSources')
   for (let n = 0; ; n++) {
@@ -334,6 +368,10 @@ try {
   await p.waitForSelector('dialog .regression')
   await p.waitForSelector('.qa-origin:has-text("build-0")')
   await p.waitForSelector('.qa-target:has-text("build-1")')
+  await p.waitForSelector('.qa-newer:has-text("r5"):has-text("r4")')
+  await overflow()
+  if (process.env.UX_SCREENSHOTS)
+    await p.locator('.quality').screenshot({ path: join(process.env.UX_SCREENSHOTS, 'M12-checks.png') })
   await escape()
   console.log('Late, unknown, repeated regression and original package preserved OK')
   await nav(p, 'tasks')
@@ -386,7 +424,7 @@ try {
   await act('refresh')
   await idle()
   assert.equal(await rows.count(), 2)
-  assert.equal((await api(task + '/evidence')).changes.length, proof.changes.length)
+  assert.equal((await api(task + '/evidence')).changes.length, proof.changes.length + 1)
   console.log('Offline Shnir, edit while disconnected, recovery, no duplicate links OK')
   assert.deepEqual(errors, [])
   console.log('Manual package on a standalone bug OK')

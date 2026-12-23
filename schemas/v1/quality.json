@@ -53,6 +53,11 @@
       "cycle_id",
       "scenario",
       "result",
+      "check_kind?",
+      "device?",
+      "graphics_api?",
+      "expected?",
+      "actual?",
       "comment?"
     ]
   }

@@ -140,6 +140,12 @@ fn qa_role_current_revision_candidate_and_cycle_are_all_required() {
         "invalid_input"
     );
     fail["comment"] = json!("Вторая загрузка завершилась ошибкой");
+    assert_eq!(
+        s.call(&qa, "qa.verdict", fail.clone()).unwrap_err().code,
+        "invalid_input"
+    );
+    fail["expected"] = json!("Открылась сцена");
+    fail["actual"] = json!("Клиент закрылся");
     let failed = s.call(&qa, "qa.verdict", fail).unwrap();
     assert!(failed["cycle_id"].is_null());
     assert_eq!(s.state(&id)["status"], "in_progress");
@@ -175,6 +181,139 @@ fn qa_role_current_revision_candidate_and_cycle_are_all_required() {
         .code,
         "qa_required"
     );
+}
+
+#[test]
+fn qa_profile_checks_are_atomic_scoped_and_do_not_follow_a_replacement() {
+    let s = Site::new();
+    let qa = s.invite("animator QA", "qa");
+    let member = s.invite("artist", "member");
+    let task = s.ok(
+        "task.create",
+        json!({"type":"bug","title":"Camera jitter","qa_required":true,"qa_profile":"animation"}),
+    );
+    let id = &task["id"];
+    let a = s.manual("A");
+    let b = s.manual("B");
+    let q = s.choose(id, &a);
+    assert_eq!(q["required_checks"], json!(["automation", "gpu"]));
+    let submit = |view: &Value, kind: &str| {
+        let mut v = Site::verdict(view, "passed");
+        v["check_kind"] = json!(kind);
+        v
+    };
+    for bad in [
+        Site::verdict(&q, "passed"),
+        submit(&q, "manual"),
+        submit(&q, "gpu"),
+    ] {
+        assert_eq!(
+            s.call(&qa, "qa.verdict", bad).unwrap_err().code,
+            "invalid_input"
+        );
+    }
+    let mut automated = submit(&q, "automation");
+    automated["scenario"] = json!("NullRHI");
+    automated["idempotency_key"] = json!(key());
+    let partial = s.call(&qa, "qa.verdict", automated.clone()).unwrap();
+    assert_eq!(partial, s.call(&qa, "qa.verdict", automated).unwrap());
+    assert_eq!(partial["checks"].as_array().unwrap().len(), 1);
+    assert_eq!(partial["verdicts"], json!([]));
+    assert_eq!(s.state(id)["status"], "in_review");
+    let rev = &partial["revision"];
+    assert_eq!(
+        s.call(
+            &member,
+            "task.update",
+            json!({"task_id":id,"qa_profile":"logic","expected_revision":rev})
+        )
+        .unwrap_err()
+        .code,
+        "forbidden"
+    );
+    assert_eq!(
+        s.call(
+            &qa,
+            "task.transition",
+            json!({"task_id":id,"status":"done","expected_revision":rev})
+        )
+        .unwrap_err()
+        .code,
+        "qa_required"
+    );
+    assert_eq!(
+        s.call(&qa, "qa.verdict", submit(&partial, "automation"))
+            .unwrap_err()
+            .code,
+        "qa_conflict"
+    );
+    let fresh = s.choose(id, &b);
+    assert_eq!(fresh["checks"], json!([]));
+    let mut gpu = submit(&fresh, "gpu");
+    gpu["device"] = json!("RTX 4070");
+    gpu["graphics_api"] = json!("NullRHI");
+    assert_eq!(
+        s.call(&qa, "qa.verdict", gpu.clone()).unwrap_err().code,
+        "invalid_input"
+    );
+    gpu["graphics_api"] = json!("Vulkan");
+    let first = s.call(&qa, "qa.verdict", gpu).unwrap();
+    assert_eq!(s.state(id)["status"], "in_review");
+    let done = s
+        .call(&qa, "qa.verdict", submit(&first, "automation"))
+        .unwrap();
+    assert_eq!(s.state(id)["status"], "done");
+    assert_eq!(done["verdicts"][0]["checks"], done["checks"]);
+    assert_eq!(done["checks"][0]["device"], "RTX 4070");
+    assert_eq!(done["candidate_id"], b);
+    assert_eq!(
+        s.call(
+            &s.owner,
+            "task.update",
+            json!({"task_id":id,"qa_profile":"logic","expected_revision":done["revision"]})
+        )
+        .unwrap_err()
+        .code,
+        "invalid_input"
+    );
+}
+
+#[test]
+fn changing_profile_retires_selection_and_v4_verdict_keeps_unknown_method() {
+    let s = Site::new();
+    let qa = s.invite("tester", "qa");
+    let id = s.task()["id"].clone();
+    let pkg = s.manual("legacy");
+    let active = s.choose(&id, &pkg);
+    s.ok(
+        "task.update",
+        json!({"task_id":id,"qa_profile":"camera","expected_revision":active["revision"]}),
+    );
+    let view = s.ok("qa.get", json!({"task_id":id}));
+    assert!(view["cycle_id"].is_null());
+    assert_eq!(view["required_checks"], json!(["manual", "gpu"]));
+    let old = s.task()["id"].clone();
+    let original = s.choose(&old, &pkg);
+    let passed = s
+        .call(&qa, "qa.verdict", Site::verdict(&original, "passed"))
+        .unwrap();
+    let db = s.connection();
+    db.execute_batch("DROP TABLE qa_checks; PRAGMA user_version=4;")
+        .unwrap();
+    for _ in 0..2 {
+        let reopened = Store::open(s.root.path()).unwrap();
+        let q = reopened
+            .call(
+                "qa.get",
+                &s.owner,
+                json!({"task_id":old,"project_id":s.project}),
+            )
+            .unwrap();
+        assert_eq!(q["verdicts"][0]["id"], passed["verdicts"][0]["id"]);
+        assert_eq!(q["verdicts"][0]["candidate"], original["candidate"]);
+        assert_eq!(q["verdicts"][0]["checks"], json!([]));
+        assert_eq!(q["checks"], json!([]));
+    }
 }
 
 #[test]

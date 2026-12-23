@@ -186,6 +186,7 @@ pub(super) fn inventory(db: &Connection) -> Result<Counts> {
         "audit",
         "qa_cycles",
         "qa_verdicts",
+        "qa_checks",
         "incident_groups",
         "assignments",
         "proposals",

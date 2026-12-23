@@ -176,11 +176,8 @@ document.addEventListener('change', (event) => {
     run(() => refreshBoard('team'))
   }
   if (input.dataset.filter) run(() => setFilter(input.dataset.filter!, input.value, input.id))
-  if (input.id === 'qaResult') {
-    const failed = input.value === 'failed'
-    one<HTMLTextAreaElement>('[data-form=verdict] textarea[name=comment]').required = failed
-    one('#commentLabel').textContent = failed ? 'Причина отказа' : 'Комментарий'
-  }
+  if (input.name === 'qa_required') one('#qaProfile').hidden = !input.checked
+  if (input.id === 'qaResult' || input.name === 'check_kind') configureCheck()
   if (input.id === 'saved') run(() => selectSaved(input.value))
   if (input.id === 'moveSprint') updatePositions()
   if (input.id === 'projects') run(() => goToProject(input.value))

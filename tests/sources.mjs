@@ -13,7 +13,7 @@ export function configure(root, project_id, dir, roles = ['owner', 'qa', 'member
   writeFileSync(join(root,'integrations.json'), JSON.stringify({schema_version:1,projects:[{project_id,root:dir,connections}]}))
 }
 
-export async function seedSources(root, project, key) {
+export async function seedSources(root, project, key, fixRevision = 2) {
   const dir = join(root, 'sources')
   const cwd = join(dir,'client')
   mkdirSync(cwd, {recursive:true})
@@ -25,14 +25,15 @@ export async function seedSources(root, project, key) {
   for (const n of [0,1]) {
     const message = n ? key+' '+key+' Исправление маяка' : key+'0 Первая сцена'
     git('commit','--allow-empty','-m',message)
-    lode.push({branch:'main',revision:n+1,message},{shelf_id:'lighthouse',version:n+1,message:key+' Проверка'})
+    const revision = n ? fixRevision : 1
+    lode.push({branch:'main',revision,message},{shelf_id:'lighthouse',version:n+1,message:key+' Проверка'})
     const file = 'scene-'+n+'.bin'
     const bytes = Buffer.from('lighthouse '+n)
     writeFileSync(join(dir,file),bytes)
     packages.push({id:'B'+n,run_id:'build-'+n,attempt_id:'try-1',platform:'Win64',lineage:'main',sequence:n+1,
       package:{name:'Tide.exe',size:bytes.length,sha256:createHash('sha256').update(bytes).digest('hex'),file},
       sources:[{kind:'git',instance:'git',repository:'client',oid:git('rev-parse','HEAD')},
-        {kind:'lode',instance:'source',depot:'game',branch:'main',revision:n+1}],channel_at_selection:'qa'})
+        {kind:'lode',instance:'source',depot:'game',branch:'main',revision}],channel_at_selection:'qa'})
   }
   write('lode','source','game',lode)
   write('smelter','ci','tide',packages)
@@ -41,5 +42,5 @@ export async function seedSources(root, project, key) {
     build_id:'scene',snapshot_id:'level-'+n,package_instance:'ci',package_id:'B0',package_sha256:packages[0].package.sha256}))
   write('shnir','crash','tide',events)
   configure(root,project,dir)
-  return {dir,packages,events,write,git}
+  return {dir,packages,events,write,git,lode}
 }

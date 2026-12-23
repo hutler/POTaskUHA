@@ -55,6 +55,7 @@ interface Task extends Summary {
   expected?: string
   actual?: string
   qa_required?: boolean
+  qa_profile?: QAProfile
 }
 interface Remark {
   id: string

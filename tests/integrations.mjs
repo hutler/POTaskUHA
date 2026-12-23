@@ -1,7 +1,7 @@
 // Default run uses a temporary Git repository and controlled negative examples.
 // POTASK_PILOT_HANDSHAKE=1 connects to the isolated Windows pilot, after "ready".
 import assert from 'node:assert/strict'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { cpSync, existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { resolve, join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -51,7 +51,7 @@ await withProject(async ({owner,editor,p,file,base,noAccess})=>{
     assert(existsSync(marker('ready')) && !existsSync(marker('approved')))
     fetchPilot()
     configure(root,p.id,dir)
-  }else fixture=await seedSources(root,p.id,'TIDE-1')
+  }else fixture=await seedSources(root,p.id,'TIDE-1',4)
   const pilot=live?read('pilot'):{b0:'B0',b1:'B1'}
   const events=read('shnir').items
   const raw=read('smelter').items
@@ -147,7 +147,7 @@ await withProject(async ({owner,editor,p,file,base,noAccess})=>{
   const previous=cycle.revision
   cycle=await select()
   await post(verdict,qa,stale,{revision:previous,fail:'revision_conflict'})
-  await post(verdict,qa,{...form(),result:'failed',comment:'Контрольный отказ на первом прогоне'},await rev())
+  await post(verdict,qa,{...form(),result:'failed',comment:'Контрольный отказ на первом прогоне',expected:'Сцена загружается',actual:'Клиент закрылся'},await rev())
   assert.equal((await state()).status,'in_progress')
   cycle=await select()
   const passed=await post(verdict,qa,form(),await rev())
@@ -182,6 +182,27 @@ await withProject(async ({owner,editor,p,file,base,noAccess})=>{
       second:await currentSecond(),packages:(await evidence()).packages,changes:await list('changes'),
       proposal:proposal.id,fact:fact('verify_in').id,verdicts:passed.verdicts},null,2))
     async function currentSecond(){return (await incidents()).find(g=>g.id===second.id)}
+  }
+  if (!live) {
+    const r5=structuredClone(b1)
+    Object.assign(r5,{id:'B2',run_id:'build-2',sequence:3,attempt_id:'try-2'})
+    r5.sources.find(s=>s.kind==='lode').revision=5
+    const bytes=Buffer.from('next scene, r5')
+    Object.assign(r5.package,{file:'scene-2.bin',size:bytes.length,sha256:createHash('sha256').update(bytes).digest('hex')})
+    writeFileSync(join(dir,r5.package.file),bytes)
+    write('lode',[...read('lode').items,{branch:'main',revision:5,message:'TIDE-1 next scene'}])
+    write('smelter',[...raw,r5])
+    for(let i=0;i<2;i++){
+      await sync()
+      const currentQA=await get(card+'/qa',owner)
+      const next=await evidence()
+      assert.deepEqual(currentQA.verdicts,passed.verdicts)
+      assert.equal(currentQA.candidate.sources.find(s=>s.kind==='lode').revision,4)
+      assert.equal(next.packages.filter(p=>p.external_id==='B2').length,1)
+      assert.equal(next.changes.filter(s=>s.source.revision===5).length,1)
+      assert.equal((await state()).status,'done')
+    }
+    console.log('AstraAnim: r4 verdict preserved through two imports of r5')
   }
   const rows=read('shnir').items
   write('shnir',[...rows,{...rows[0],summary:'conflicting delivery'},{...rows[0],project:'foreign',event_id:'wrong'},
@@ -225,4 +246,19 @@ await withProject(async ({owner,editor,p,file,base,noAccess})=>{
   assert(!(await get(card+'/qa',owner)).candidate)
   assert.equal((await get(card+'/qa',qa)).candidate.id,b.id)
   console.log('Git, Lode, Smelter, Shnir: late event, regression, quarantine, offline retry, ACL OK')
+  if(!live){
+    const visual=await post(base+'/tasks',owner,{type:'bug',title:'Camera shake',qa_required:true,qa_profile:'camera'})
+    const manual=await post(base+'/packages',owner,{name:'Camera',platform:'Win64',sha256:'f'.repeat(64),size:42})
+    const route=base+'/tasks/'+visual.id
+    const selected=await post(route+'/qa/select',owner,{candidate_id:manual.id},{revision:visual.revision})
+    const qaCLI=[...remote(tokenFile(qa)),'--project',p.id,'--task',visual.key]
+    const check={candidate_id:manual.id,cycle_id:selected.cycle_id,scenario:'Orbit camera',result:'passed'}
+    const checkArgs=[...qaCLI,'qa','verdict']
+    cli(checkArgs,{...check,expected_revision:selected.revision},'invalid_input')
+    const partial=cli(checkArgs,{...check,check_kind:'manual',expected_revision:selected.revision})
+    cli([...qaCLI,'task','transition'],{status:'done',expected_revision:partial.revision},'qa_required')
+    cli(checkArgs,{...check,check_kind:'gpu',device:'NullRHI',graphics_api:'Vulkan',expected_revision:partial.revision},'invalid_input')
+    assert.equal((await get(route,owner)).status,'in_review')
+    console.log('CLI: incomplete camera checks, missing kind and NullRHI cannot close the task')
+  }
 })

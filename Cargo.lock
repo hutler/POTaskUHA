@@ -1284,7 +1284,7 @@ dependencies = [
 
 [[package]]
 name = "potask"
-version = "1.0.0-rc.1"
+version = "1.0.0-rc.2"
 dependencies = [
  "axum",
  "axum-server",
@@ -1308,7 +1308,7 @@ dependencies = [
 
 [[package]]
 name = "potask-connectors"
-version = "1.0.0-rc.1"
+version = "1.0.0-rc.2"
 dependencies = [
  "chrono",
  "serde",
@@ -1319,11 +1319,11 @@ dependencies = [
 
 [[package]]
 name = "potask-domain"
-version = "1.0.0-rc.1"
+version = "1.0.0-rc.2"
 
 [[package]]
 name = "potask-ops"
-version = "1.0.0-rc.1"
+version = "1.0.0-rc.2"
 dependencies = [
  "serde",
  "serde_json",
@@ -1331,7 +1331,7 @@ dependencies = [
 
 [[package]]
 name = "potask-store"
-version = "1.0.0-rc.1"
+version = "1.0.0-rc.2"
 dependencies = [
  "argon2",
  "base64 0.22.1",

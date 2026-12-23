@@ -67,7 +67,7 @@ fn upgrade_preserves_data_and_idempotency() {
     assert_eq!(
         db.query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0))
             .unwrap(),
-        4
+        potask_store::SCHEMA_VERSION
     );
 }
 
@@ -255,7 +255,7 @@ fn upgrade_v3_twice_preserves_project_and_grants_no_extensions() {
         assert_eq!(
             db.pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0))
                 .unwrap(),
-            4
+            potask_store::SCHEMA_VERSION
         );
         let empty = store
             .call("extension.list", "legacy", json!({"project_id":"p"}))

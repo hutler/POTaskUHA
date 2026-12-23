@@ -63,7 +63,7 @@ fn valid_id(id: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_'))
 }
 fn nullable(op: &str, k: &str) -> bool {
-    if k == "start_date" {
+    if matches!(k, "start_date" | "qa_profile") {
         return matches!(op, "task.create" | "task.update");
     }
     matches!(

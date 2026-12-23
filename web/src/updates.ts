@@ -10,8 +10,16 @@ function taskValues(form: HTMLFormElement) {
         .filter(Boolean)
     else values[field] = trimmed || null
   }
-  if (!one<HTMLFieldSetElement>('#bug').disabled)
+  if (!one('#qaOptions').hidden) {
     values.qa_required = one<HTMLInputElement>('[name=qa_required]', form).checked
+    if (!values.qa_required) {
+      if (detail?.qa_profile) values.qa_profile = null
+      else delete values.qa_profile
+    }
+  } else {
+    delete values.qa_profile
+    delete values.qa_required
+  }
   return values
 }
 function onlyChanged(values: Record<string, unknown>, initial: Record<string, unknown>) {

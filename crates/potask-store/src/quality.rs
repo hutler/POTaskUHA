@@ -459,6 +459,42 @@ pub(super) fn candidate(ctx: &Request, task: &str) -> Result<Option<Value>> {
     Ok(visible_cycle(ctx, task)?.map(|c| c.snapshot))
 }
 
+pub(super) fn requirements(profile: &str) -> Result<&'static [&'static str]> {
+    Ok(match profile {
+        "standard" => &["manual"],
+        "logic" => &["automation"],
+        "animation" => &["automation", "gpu"],
+        "camera" => &["manual", "gpu"],
+        "graphics" => &["gpu"],
+        "regression" => &["regression"],
+        _ => return Err(Error::invalid("Неизвестный профиль QA.")),
+    })
+}
+
+fn profile(t: &Value) -> &str {
+    t["qa_profile"].as_str().unwrap_or("standard")
+}
+
+fn checks(ctx: &Request, cycle: &str) -> Result<Vec<Value>> {
+    let mut statement = ctx.db.prepare(
+        "SELECT c.kind,c.profile,c.created_at,c.result,c.scenario,c.comment,c.device,
+                c.graphics_api,c.expected,c.actual,u.username,c.reviewer
+         FROM qa_checks c JOIN users u ON u.id=c.reviewer
+         WHERE c.cycle=? ORDER BY c.created_at,c.rowid",
+    )?;
+    let rows = statement.query_map([cycle], |r| {
+        Ok(json!({
+            "kind":r.get::<_,String>(0)?, "profile":r.get::<_,String>(1)?,
+            "created_at":r.get::<_,String>(2)?, "result":r.get::<_,String>(3)?,
+            "scenario":r.get::<_,String>(4)?, "comment":r.get::<_,Option<String>>(5)?,
+            "device":r.get::<_,Option<String>>(6)?, "graphics_api":r.get::<_,Option<String>>(7)?,
+            "expected":r.get::<_,Option<String>>(8)?, "actual":r.get::<_,Option<String>>(9)?,
+            "reviewer":r.get::<_,String>(10)?, "reviewer_id":r.get::<_,String>(11)?
+        }))
+    })?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
 fn verdicts(ctx: &Request, task: &str) -> Result<Vec<Value>> {
     let mut statement=ctx.db.prepare(
         "SELECT v.id,c.id,c.candidate,c.snapshot,v.scenario,v.result,v.comment,u.username,v.created_at,v.reviewer
@@ -475,6 +511,7 @@ fn verdicts(ctx: &Request, task: &str) -> Result<Vec<Value>> {
         let mut item = row?;
         if package_for_reader(ctx, task, text(&item, "candidate_id")?)?.is_some() {
             item["candidate"] = serde_json::from_str(text(&item, "candidate")?)?;
+            item["checks"] = json!(checks(ctx, text(&item, "cycle_id")?)?);
             visible.push(item);
         }
     }
@@ -490,9 +527,11 @@ pub(super) fn get(ctx: &Request, task: &str) -> Result<Value> {
     let mut data = json!({
         "task_id":task,"revision":t["revision"],"required":t["qa_required"]==true,
         "integrated":!incidents.is_empty(),"manual_allowed":manual_allowed(ctx,task)?,
-        "incidents":incidents,"verdicts":verdicts(ctx,task)?
+        "incidents":incidents,"verdicts":verdicts(ctx,task)?,
+        "profile":profile(&t),"required_checks":requirements(profile(&t))?, "checks":[]
     });
     if let Some(c) = visible_cycle(ctx, task)? {
+        data["checks"] = json!(checks(ctx, &c.id)?);
         data["cycle_id"] = json!(c.id);
         data["candidate_id"] = json!(c.candidate);
         data["candidate"] = c.snapshot;
@@ -622,6 +661,7 @@ pub(super) fn after_change(ctx: &Request, before: &Value, after: &Value) -> Resu
     if (before["status"] == "done" && after["status"] != "done")
         || (before["status"] == "in_review" && after["status"] == "in_progress")
         || (before["qa_required"] == true && after["qa_required"] != true)
+        || before["qa_profile"] != after["qa_profile"]
         || (after["status"] != "done"
             && (before["platform"] != after["platform"] || after["archived"] == true))
     {
@@ -662,22 +702,86 @@ fn verdict(ctx: &Request, t: &Value, id: &str) -> Result<()> {
     let scenario = field(v, "scenario", 8192)?;
     let comment = optional(v, "comment", 4096)?;
     let result = text(v, "result")?;
-    let status = match result {
-        "passed" => "done",
-        "failed" if comment.is_some() => "in_progress",
+    let profile = profile(t);
+    let required = requirements(profile)?;
+    let kind = match v.get("check_kind") {
+        None if profile == "standard" => "manual",
+        _ => field(v, "check_kind", 32)?,
+    };
+    if !required.contains(&kind) {
+        return Err(Error::invalid("Проверка не входит в профиль этой задачи."));
+    }
+    let previous = checks(ctx, &cycle.id)?;
+    if previous
+        .iter()
+        .any(|c| c["kind"] == kind || c["profile"] != profile || c["result"] != "passed")
+    {
+        return Err(conflict());
+    }
+    let (device, api) = if kind == "gpu" {
+        let device = field(v, "device", 256)?;
+        let api = field(v, "graphics_api", 32)?;
+        if !matches!(
+            api,
+            "D3D11" | "D3D12" | "Vulkan" | "Metal" | "OpenGL" | "OpenGL ES" | "WebGPU"
+        ) || device
+            .to_ascii_lowercase()
+            .replace([' ', '-', '_'], "")
+            .contains("nullrhi")
+        {
+            return Err(Error::invalid(
+                "Укажите устройство и графический API реального прогона на GPU.",
+            ));
+        }
+        (Some(device), Some(api))
+    } else {
+        if !v["device"].is_null() || !v["graphics_api"].is_null() {
+            return Err(Error::invalid(
+                "Устройство и API указываются для проверки на GPU.",
+            ));
+        }
+        (None, None)
+    };
+    let (status, expected, actual) = match result {
+        "passed" if v["expected"].is_null() && v["actual"].is_null() => ("done", None, None),
+        "failed" if comment.is_some() => (
+            "in_progress",
+            Some(field(v, "expected", 4096)?),
+            Some(field(v, "actual", 4096)?),
+        ),
         _ => {
             return Err(Error::invalid(
                 "Укажите passed либо failed с причиной отказа.",
             ));
         }
     };
+    let at = timestamp();
+    ctx.db.execute(
+        "INSERT INTO qa_checks(cycle,kind,profile,reviewer,created_at,result,scenario,comment,device,graphics_api,expected,actual)
+         VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+        params![cycle.id,kind,profile,ctx.actor.id,at,result,scenario,comment,device,api,expected,actual])?;
+    let complete = result == "failed"
+        || required
+            .iter()
+            .all(|k| *k == kind || previous.iter().any(|c| c["kind"] == *k));
+    if !complete {
+        // Advance the task/board revision even though the task stays in review.
+        edit(ctx, t, json!({"qa_required":true}))?;
+        return ctx.audit(
+            Some(task),
+            json!({"check_kind":kind,"result":result,"complete":false}),
+        );
+    }
     ctx.db.execute(
         "INSERT INTO qa_verdicts(id,cycle,reviewer,created_at,scenario,result,comment) VALUES(?,?,?,?,?,?,?)",
-        params![uid(),cycle.id,ctx.actor.id,timestamp(),scenario,result,comment])?;
+        params![uid(),cycle.id,ctx.actor.id,at,scenario,result,comment])?;
     // The usual task gate checks dependencies and the recorded result. If
     // either check fails, the whole verdict transaction rolls back.
     edit(ctx, t, json!({"status":status}))?;
-    ctx.audit(Some(task), json!({"result":result}))
+    ctx.audit(
+        Some(task),
+        json!({"check_kind":kind,"result":result,"complete":true}),
+    )
 }
 
 pub(super) fn execute(ctx: &Request) -> Result<Value> {

@@ -179,7 +179,8 @@
       "steps?",
       "expected?",
       "actual?",
-      "qa_required?"
+      "qa_required?",
+      "qa_profile?"
     ]
   },
   {
@@ -216,7 +217,8 @@
       "steps?",
       "expected?",
       "actual?",
-      "qa_required?"
+      "qa_required?",
+      "qa_profile?"
     ]
   },
   {

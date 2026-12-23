@@ -22,6 +22,7 @@ const FIELDS: &[&str] = &[
     "expected",
     "actual",
     "qa_required",
+    "qa_profile",
 ];
 
 // Resolve keys within this project; never fall back to a global lookup.
@@ -150,6 +151,14 @@ fn fields(ctx: &Request, old: Option<&Value>) -> Result<Value> {
     if !out["qa_required"].is_null() && !out["qa_required"].is_boolean() {
         return Err(Error::invalid("Некорректное значение qa_required."));
     }
+    if !out["qa_profile"].is_null() {
+        let profile = text(&out, "qa_profile")?.to_owned();
+        quality::requirements(&profile)?;
+        out["qa_profile"] = json!(profile);
+        if out["qa_required"] != true {
+            return Err(Error::invalid("Для выбора профиля включите QA."));
+        }
+    }
     if v.get("assignee_id").is_some() && !out["assignee_id"].is_null() {
         ctx.db.query_row(
             "SELECT 1 FROM members WHERE project=? AND user_id=?",
@@ -191,6 +200,16 @@ fn fields(ctx: &Request, old: Option<&Value>) -> Result<Value> {
         return Err(Error::invalid("Недопустимая иерархия задач."));
     }
     if let Some(t) = old {
+        if t["qa_profile"] != out["qa_profile"] {
+            if t["status"] == "done" {
+                return Err(Error::invalid("Сначала откройте задачу повторно."));
+            }
+            if ctx.actor.owner.is_some()
+                || !matches!(ctx.actor.role.as_str(), "owner" | "planner" | "qa")
+            {
+                return Err(Error::forbidden());
+            }
+        }
         if t["qa_required"] == true
             && out["qa_required"] != true
             && (ctx.actor.role != "owner" || ctx.actor.owner.is_some())

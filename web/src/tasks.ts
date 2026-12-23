@@ -83,10 +83,12 @@ const fieldTitles: Record<string, string> = {
   expected: 'Ожидалось',
   actual: 'Получилось',
   qa_required: 'Требуется QA',
+  qa_profile: 'Профиль QA',
 }
 function displayField(field: string, value: unknown) {
   if (value === undefined || value === null || value === '') return '—'
   if (field === 'status') return statuses[value as Status] || String(value)
+  if (field === 'qa_profile') return profileNames[value as QAProfile] || String(value)
   if (field === 'assignee_id') return memberMap()[String(value)] || 'Бывший участник'
   if (field === 'team_id') return teamMap()[String(value)] || 'Без команды'
   if (field === 'parent_id') return tasks.find((t) => t.id === value)?.key || 'Родитель'
@@ -268,8 +270,14 @@ function showTaskEditor(t?: TaskView) {
     ${area('description')}
     <fieldset id="bug" ${kind === 'bug' ? '' : 'hidden disabled'}>
       ${text('platform')}${area('steps')}${area('expected')}${area('actual')}
-      <label class="row"><input type="checkbox" name="qa_required" ${t && inspection.qa?.manual_allowed === false ? 'disabled' : ''} ${t?.qa_required ? 'checked' : ''}>Требуется QA</label>
     </fieldset>
+    <div id="qaOptions">
+      <label class="row"><input type="checkbox" name="qa_required" ${t && (t.status === 'done' || (t.qa_required && (project!.role !== 'owner' || !inspection.qa?.manual_allowed))) ? 'disabled' : ''} ${t?.qa_required ? 'checked' : ''}>Требуется QA</label>
+      <label id="qaProfile" ${t?.qa_required ? '' : 'hidden'}>Профиль QA
+        <select name="qa_profile" ${t && (t.status === 'done' || !['owner','planner','qa'].includes(project!.role)) ? 'disabled' : ''}>${opts(profileNames, t?.qa_profile || 'standard')}</select>
+        ${t && t.status !== 'done' && inspection.qa?.candidate_id ? '<small>После смены профиля выберите пакет заново. Предыдущие проверки не засчитываются.</small>' : ''}
+      </label>
+    </div>
     <label id="parent" ${kind === 'epic' ? 'hidden' : ''}>Родитель<select name="parent_id">${opts(parentOptions, t?.parent_id, 'Без родителя')}</select></label>
     <details><summary>Дополнительные поля</summary>
       <div class="pair">${text('discipline')}<label>Версия<input list="versions" name="version" value="${x(t?.version)}"><datalist id="versions">${opts(named(planning.versions))}</datalist></label>${text('start_date', 'date')}${text('due_date', 'date')}${text('estimate', 'number')}</div>
@@ -286,6 +294,7 @@ function showTaskEditor(t?: TaskView) {
 function configureType(kind: string) {
   const bug = one<HTMLFieldSetElement>('#bug')
   bug.hidden = bug.disabled = kind !== 'bug'
+  one('#qaOptions').hidden = kind !== 'bug' && !detail?.qa_required
   const parentField = one<HTMLSelectElement>('[name=parent_id]')
   one('#parent').hidden = parentField.disabled = kind === 'epic'
   parentField.required = kind === 'subtask'

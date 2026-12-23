@@ -26,7 +26,7 @@ use std::{
 };
 use uuid::Uuid;
 
-pub const SCHEMA_VERSION: i64 = 4;
+pub const SCHEMA_VERSION: i64 = 5;
 
 #[derive(Clone)]
 pub struct Store {
@@ -97,7 +97,11 @@ impl Request<'_> {
 fn admin(db: &Connection) -> Result<()> {
     db.execute_batch(include_str!("imports.sql"))?;
     db.execute_batch(include_str!("extensions.sql"))?;
-    db.pragma_update(None, "user_version", 4)?;
+    migrate_checks(db)
+}
+fn migrate_checks(db: &Connection) -> Result<()> {
+    db.execute_batch(include_str!("checks.sql"))?;
+    db.pragma_update(None, "user_version", SCHEMA_VERSION)?;
     Ok(())
 }
 fn integrate(db: &Connection) -> Result<()> {
@@ -130,7 +134,7 @@ impl Store {
         let mut db = connect(root, false)?;
         let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let version: i64 = tx.pragma_query_value(None, "user_version", |row| row.get(0))?;
-        if !matches!(version, 1..=4) {
+        if !matches!(version, 1..=SCHEMA_VERSION) {
             return Err(Error::new(
                 "unsupported_version",
                 "Несовместимая версия хранилища.",
@@ -182,6 +186,8 @@ impl Store {
             integrate(&tx)?;
         } else if v == 3 {
             admin(&tx)?;
+        } else if v == 4 {
+            migrate_checks(&tx)?;
         } else if v != SCHEMA_VERSION {
             return Err(Error::new(
                 "unsupported_version",

@@ -1582,6 +1582,33 @@ progress::-moz-progress-bar {
 .qa-target {
   background: #f4f8ff;
 }
+.qa-proof, .qa-list, .qa-check, .verdict {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.qa-proof {
+  font-weight: 600;
+  margin: 4px 0 8px;
+}
+.qa-proof code {
+  font-size: 12px;
+  font-weight: 400;
+}
+.qa-list {
+  margin: 12px 0;
+}
+.qa-check {
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+.qa-check p {
+  white-space: pre-wrap;
+}
+#qaOptions:not([hidden]) {
+  display: grid;
+  gap: 8px;
+}
 .qa-observed > small,
 .qa-target > small:first-child {
   font-weight: 600;

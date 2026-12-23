@@ -305,6 +305,7 @@ fn qa_history_and_queued_work_survive_without_active_leases() {
     backup::create(s.root.path(), &snap).unwrap();
     let result = backup::restore(&snap, &restored, "new-code").unwrap();
     assert_eq!(result["counts"]["qa_cycles"], 1);
+    assert_eq!(result["counts"]["qa_checks"], 1);
     assert_eq!(result["counts"]["verdicts"], 1);
     assert_eq!(result["counts"]["assignments"], 1);
     let fresh = Connection::open(restored.join("potask.db")).unwrap();

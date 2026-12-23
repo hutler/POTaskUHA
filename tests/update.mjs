@@ -18,7 +18,7 @@ await withProject(async ({base,owner})=>{
   const data=join(root,'potask.db')
   const db=new DatabaseSync(data)
   // Reproduce the supported pre-import schema with real accounts, data and FTS.
-  for(const sql of ['extensions','imports']){
+  for(const sql of ['checks','extensions','imports']){
     const source=readFileSync('crates/potask-store/src/'+sql+'.sql','utf8')
     for(const [,table] of [...source.matchAll(/^CREATE TABLE (\w+) /gm)].reverse()) db.exec('DROP TABLE '+table)
   }
@@ -40,7 +40,7 @@ await withProject(async ({base,owner})=>{
   if(!process.argv[2]){
     copyFileSync(resolve('target/debug',name),candidate)
     const version=execFileSync(candidate,['--version'],{encoding:'utf8'}).trim().split(' ')[1]
-    writeFileSync(manifest,JSON.stringify({version,format:1,arch:'x86_64',os:win?'windows':'linux',schema:4,min_schema:1,
+    writeFileSync(manifest,JSON.stringify({version,format:1,arch:'x86_64',os:win?'windows':'linux',schema:5,min_schema:1,
       binary:{name,sha256:hash(candidate)},files:{[name]:hash(candidate)}}))
   }
   copyFileSync(candidate,installed)
@@ -72,7 +72,7 @@ await withProject(async ({base,owner})=>{
   const updated=command('apply',yes(next))
   assert.equal(updated.status,'updated')
   assert.equal(hash(installed),hash(candidate))
-  assert.equal(check(),4)
+  assert.equal(check(),5)
   assert.equal(hash(join(updated.backup,name)),prior)
   assert.equal(command('apply',yes(next)).status,'unchanged')
   assert.equal(command('plan',input).status,'unchanged')
@@ -95,8 +95,8 @@ await withProject(async ({base,owner})=>{
   assert.equal(check(),3)
   const retry=command('plan',input)
   assert.equal(command('apply',yes(retry)).status,'updated')
-  assert.equal(check(),4)
+  assert.equal(check(),5)
   await startServer()
   assert.equal((await get(base+'/tasks/'+task.id,owner)).title,task.title)
-  console.log('Update: verified binary, schema 3 to 4, rollback, interrupted switch recovery, retry and retained session OK')
+  console.log('Update: verified binary, schema 3 to 5, rollback, interrupted switch recovery, retry and retained session OK')
 })
