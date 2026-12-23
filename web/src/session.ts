@@ -107,7 +107,7 @@ async function reload() {
   const user = await request<User>('/whoami')
   const visible = await items<Project>('/projects')
   if (stamp !== sessionEpoch) return
-  const [projectKey, key] = getRoute()
+  const [projectKey, key, section] = getRoute()
   const selected = visible.find((p) => p.key === projectKey) || (projectKey ? null : visible[0])
   if (
     !project ||
@@ -124,7 +124,7 @@ async function reload() {
     await loadProject()
     if (stamp !== sessionEpoch) return
     if (!projectKey) history.replaceState(null, '', taskUrl())
-    if (key) await openTask(key)
+    if (key) await openTask(key, section === 'qa')
     else clearPanel()
   } else {
     renderApp()

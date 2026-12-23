@@ -353,7 +353,7 @@ function collect() {
     version,
     os: windows ? 'windows' : 'linux',
     arch: 'x86_64',
-    schema: 5,
+    schema: 6,
     min_schema: 1,
     binary: { name: binary, sha256: hashes[binary] },
     files: hashes,

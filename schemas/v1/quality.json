@@ -60,5 +60,55 @@
       "actual?",
       "comment?"
     ]
+  },
+  {
+    "name": "qa.assist",
+    "method": "GET",
+    "path": "/projects/{project_id}/tasks/{task_id}/qa/assist",
+    "mcp": true,
+    "output": "assistance",
+    "fields": [
+      "cycle_id?"
+    ]
+  },
+  {
+    "name": "qa.import_report",
+    "method": "POST",
+    "path": "/projects/{project_id}/tasks/{task_id}/qa/reports",
+    "mcp": false,
+    "output": "assistance",
+    "fields": [
+      "expected_revision",
+      "candidate_id",
+      "cycle_id",
+      "sha256",
+      "ci_run",
+      "suite",
+      "result",
+      "passed",
+      "failed",
+      "skipped?"
+    ]
+  },
+  {
+    "name": "release.overview",
+    "method": "GET",
+    "path": "/projects/{project_id}/releases",
+    "mcp": false,
+    "output": "releases",
+    "fields": []
+  },
+  {
+    "name": "release.approve",
+    "method": "POST",
+    "path": "/projects/{project_id}/releases/approve",
+    "mcp": false,
+    "output": "approval",
+    "fields": [
+      "expected_revision",
+      "platform",
+      "version",
+      "candidate_id"
+    ]
   }
 ]

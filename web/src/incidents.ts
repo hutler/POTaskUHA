@@ -11,6 +11,7 @@ interface Incident {
   snapshot_id?: string
   task_id?: string
   task_key?: string
+  qa_url?: string
   quarantine_count: number
   recommendation?: 'reopen' | 'review'
   late_count: number
@@ -86,6 +87,7 @@ function incidentRow(i: Incident) {
    ${regression(i)}
    <div class="row wrap">
     <div class="grow">${incidentMeta(i)}</div>
+    ${i.task_key && i.qa_url === '/' + taskUrl(i.task_key) + '/qa' ? `<a href="${x(i.qa_url)}" class="qa-backlink" data-action="openQA" data-id="${x(i.task_key)}">Проверка QA</a>` : ''}
     ${task}
     ${
       writable()

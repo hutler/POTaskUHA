@@ -24,10 +24,11 @@ function taskList(shown: Task[]) {
       ${writable() && currentPage !== 'archive' ? `<button data-action="create" class="primary">${icon('add')}Создать задачу</button>` : ''}</div>`
 }
 
-function toDetailURL(key: string) {
-  if (location.hash !== taskUrl(key)) history.replaceState(null, '', taskUrl(key))
+function toDetailURL(key: string, qa = false) {
+  const url = taskUrl(key) + (qa ? '/qa' : '')
+  if (location.hash !== url) history.replaceState(null, '', url)
 }
-async function openTask(key: string) {
+async function openTask(key: string, qa = false) {
   const stamp = sessionEpoch
   const path = taskPath(key)
   const [t, events] = await Promise.all([request<TaskView>(path), items<Activity>(path + '/history')])
@@ -43,8 +44,16 @@ async function openTask(key: string) {
   agentWork = work
   inspection = review
   detail = t
-  toDetailURL(t.key)
+  toDetailURL(t.key, qa)
   renderDetail(t, events)
+  if (qa) {
+    const section = one('#inspection .quality')
+    if (section) {
+      section.tabIndex = -1
+      section.focus({ preventScroll: true })
+      section.scrollIntoView({ block: 'start' })
+    } else notice('Раздел QA недоступен для этой задачи.')
+  }
 }
 async function refreshTask(id = detail!.id) {
   await loadProject()
@@ -135,6 +144,7 @@ function historyView(events: Activity[]) {
     'suggestion.decide': 'Решение по предложению расширения',
     'qa.select': 'Выбор пакета QA',
     'qa.verdict': 'Вердикт QA',
+    'qa.import_report': 'Импорт отчёта CI',
     'incident.resolve': 'Связь с группой Shnir',
     'task.evidence': 'Сверка изменений',
     'evidence.link': 'Связь с изменением',

@@ -11,6 +11,10 @@ async function workspaceAction(action: string, id: string) {
   if (action.startsWith('jira')) return jiraAction(action, id)
   if (action.startsWith('ext')) return extensionAction(action, id)
   switch (action) {
+    case 'approveRelease':
+      return releaseDialog(id)
+    case 'importReport':
+      return reportDialog()
     case 'triage':
       triageFilter = id
       renderApp()
@@ -33,7 +37,7 @@ async function workspaceAction(action: string, id: string) {
       return verdictDialog()
     case 'steps':
       return delegateDialog(
-        `Предложи шаги проверки задачи ${detail!.key}. Сошлись на выбранном пакете и доступных фактах. Отметь, каких данных не хватает.`,
+        `Предложи шаги проверки задачи ${detail!.key}. Сошлись на выбранном пакете и доступных отчётах CI. Отметь, каких проверок и данных не хватает. Оставь вердикт проверяющему QA.`,
       )
     case 'earlier':
     case 'later':
@@ -122,6 +126,10 @@ async function workspaceSubmit(form: HTMLFormElement) {
   if (f.form?.startsWith('jira')) return jiraSubmit(form)
   if (f.form?.startsWith('ext')) return extensionSubmit(form)
   switch (f.form) {
+    case 'approveRelease':
+      return approveRelease(form)
+    case 'importReport':
+      return importReport(form)
     case 'search':
       resetView(true)
       currentPage = 'tasks'

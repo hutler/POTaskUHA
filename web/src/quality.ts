@@ -40,6 +40,7 @@ interface Verdict {
   created_at: string
 }
 interface Quality {
+  links?: QALink[]
   profile: QAProfile
   required_checks: CheckKind[]
   checks: QACheck[]
@@ -57,16 +58,39 @@ interface Quality {
 interface Inspection {
   qa: Quality | null
   evidence: Evidence | null
+  assist?: QAAssistance | null
 }
 let inspection: Inspection = { qa: null, evidence: null }
 async function inspectTask(t: Task): Promise<Inspection> {
   if (t.archived) return { qa: null, evidence: null }
   const path = taskPath(t.id)
-  const [qa, evidence] = await Promise.all([
+  const [qa, evidence, assist] = await Promise.all([
     optionalRead(request<Quality>(path + '/qa')),
     optionalRead(request<Evidence>(path + '/evidence')),
+    t.qa_required ? optionalRead(request<QAAssistance>(path + '/qa/assist')) : null,
   ])
-  return { qa, evidence }
+  return { qa, evidence, assist }
+}
+interface QALink {
+  kind: 'lode' | 'smelter' | 'shnir'
+  label: string
+  url: string
+  candidate_id?: string
+  incident_id?: string
+}
+function qaLinks(key: 'incident_id' | 'candidate_id', id: string) {
+  const links = (inspection.qa?.links || []).filter((link) => {
+    if (link[key] !== id || !/^https:\/\//i.test(link.url) || !URL.canParse(link.url)) return false
+    const url = new URL(link.url)
+    return !url.username && !url.password
+  })
+  if (!links.length) return ''
+  return `<div class="qa-links row wrap">${links
+    .map(
+      (link) =>
+        `<a href="${x(link.url)}" data-source="${x(link.kind)}" target="_blank" rel="noopener noreferrer">${x(link.label)} ↗</a>`,
+    )
+    .join('')}</div>`
 }
 function factLabel(code: string) {
   const labels: Record<string, string> = {
@@ -87,6 +111,7 @@ function factLabel(code: string) {
     candidate: 'Кандидат',
     incident: 'Падение',
     verdict: 'Вердикт QA',
+    ci_report: 'Отчёт CI',
     fix: 'Исправление',
     sources: 'Исходники',
     attempt_id: 'попытка',
@@ -106,6 +131,7 @@ function observedRow(i: Incident) {
    <span class="event-count">Событий <b>${i.count}</b></span>
   </div>
   ${regression(i)}
+  ${qaLinks('incident_id', i.id)}
   <div class="row wrap">${incidentMeta(i)}${i.observed ? buildDetails(i.observed) : ''}</div>
  </article>`
 }
@@ -181,6 +207,7 @@ function verdictRow(v: Verdict) {
        : `<small>Тип проверки не указан</small><p>${x(v.scenario)}</p>${v.comment ? `<p>${x(v.comment)}</p>` : ''}`
    }
    ${v.candidate ? proofLine(v.candidate) + buildDetails(v.candidate) : '<small>Пакет недоступен</small>'}
+   ${v.candidate ? qaLinks('candidate_id', v.candidate_id) : ''}
  </article>`
 }
 function qualityPane(t: Task) {
@@ -202,7 +229,7 @@ function qualityPane(t: Task) {
    <small>${t.status === 'done' ? 'Проверено в' : 'Проверять в'}</small>
    ${
      b
-       ? `${proofLine(b)}${qualityBadge(b)}${buildDetails(b)}`
+       ? `${proofLine(b)}${qaLinks('candidate_id', b.id)}${qualityBadge(b)}${buildDetails(b)}`
        : `<p>${qa.candidate_id ? 'Пакет недоступен' : 'Пакет не выбран'}</p>`
    }
    ${b && t.status === 'done' ? newerRevision(b) : ''}
@@ -219,6 +246,7 @@ function qualityPane(t: Task) {
        : ''
    }
   </div>
+  ${qa.required && b ? assistPane(qa, active && ready) : ''}
   ${qa.verdicts.length ? `<details class="verdicts"><summary>История проверок · ${qa.verdicts.length}</summary>${qa.verdicts.map(verdictRow).join('')}</details>` : ''}
  </section>${sources}`
 }

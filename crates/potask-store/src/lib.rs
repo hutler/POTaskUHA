@@ -9,8 +9,11 @@ mod extensions;
 mod feed;
 mod files;
 mod imports;
+mod permalinks;
 mod planning;
 mod quality;
+mod release;
+mod reports;
 mod sync;
 mod tasks;
 
@@ -26,7 +29,7 @@ use std::{
 };
 use uuid::Uuid;
 
-pub const SCHEMA_VERSION: i64 = 5;
+pub const SCHEMA_VERSION: i64 = 6;
 
 #[derive(Clone)]
 pub struct Store {
@@ -101,6 +104,12 @@ fn admin(db: &Connection) -> Result<()> {
 }
 fn migrate_checks(db: &Connection) -> Result<()> {
     db.execute_batch(include_str!("checks.sql"))?;
+    migrate_release(db)
+}
+fn migrate_release(db: &Connection) -> Result<()> {
+    db.execute_batch(include_str!("release.sql"))?;
+    db.execute_batch(include_str!("reports.sql"))?;
+    db.execute_batch("ALTER TABLE connections ADD COLUMN permalink TEXT")?;
     db.pragma_update(None, "user_version", SCHEMA_VERSION)?;
     Ok(())
 }
@@ -188,6 +197,8 @@ impl Store {
             admin(&tx)?;
         } else if v == 4 {
             migrate_checks(&tx)?;
+        } else if v == 5 {
+            migrate_release(&tx)?;
         } else if v != SCHEMA_VERSION {
             return Err(Error::new(
                 "unsupported_version",
@@ -310,6 +321,10 @@ impl Request<'_> {
             || self.op.starts_with("suggestion.")
         {
             extensions::execute(self)
+        } else if self.op.starts_with("release.") {
+            release::execute(self)
+        } else if matches!(self.op, "qa.assist" | "qa.import_report") {
+            reports::execute(self)
         } else if self.op.starts_with("incident.") || self.op.starts_with("qa.") {
             quality::execute(self)
         } else if matches!(
@@ -411,6 +426,12 @@ impl Request<'_> {
                 && !evidence::visible(self, text(&saved["source"], "instance")?)?
             {
                 return Err(Error::missing());
+            }
+            if self.op == "release.approve" {
+                return release::replay(self, saved);
+            }
+            if self.op == "qa.import_report" {
+                return reports::replay(self, saved);
             }
             if self.op.starts_with("qa.") || self.op.starts_with("incident.") {
                 return quality::replay(self, saved);

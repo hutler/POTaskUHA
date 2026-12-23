@@ -134,6 +134,13 @@ fn snapshot(ctx: &Request, id: &str) -> Result<Snapshot> {
         };
         if let Some(b) = qa.get("candidate") {
             add("verify_in", b, build(b))?;
+            for report in reports::facts(ctx, id)? {
+                add(
+                    "ci_report",
+                    &report,
+                    format!("{} · {}", text(&report, "suite")?, text(&report, "result")?),
+                )?;
+            }
         }
         for incident in qa["incidents"].as_array().into_iter().flatten() {
             if let Some(b) = incident.get("observed").filter(|b| b.is_object()) {

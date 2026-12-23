@@ -27,7 +27,7 @@ interface Proposal {
     kind: string
     text: string
     excerpt: boolean
-    source?: BuildSnapshot | SourceChange | Incident
+    source?: BuildSnapshot | SourceChange | Incident | CIReport
   }[]
   evidence_ids: string[]
 }
@@ -69,6 +69,8 @@ const proposalStates = {
 function proposalFact(f: Proposal['facts'][number]) {
   const source = f.source
   const kind = x(factLabel(f.kind))
+  if (source && 'ci_run' in source)
+    return `<div class="agent-fact"><strong>${kind}</strong> · SHA-256 ${x(source.sha256)}${reportRow(source)}</div>`
   if (source && 'package' in source)
     return `<div class="agent-fact"><strong>${kind}</strong> · ${x(buildLabel(source))}${buildDetails(source)}</div>`
   if (source && 'source' in source) return changeRow(source, false)

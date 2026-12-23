@@ -87,7 +87,7 @@ pub fn kind(k: &str) -> &'static str {
     match k {
         "archived" | "preview" | "qa_required" | "shared" | "blocked" => "boolean",
         "estimate" | "ttl_seconds" | "expected_revision" | "limit" | "since" | "generation"
-        | "budget" | "task_revision" | "size" => "integer",
+        | "budget" | "task_revision" | "size" | "passed" | "failed" | "skipped" => "integer",
         "mapping" | "action" | "query" => "object",
         "grants" | "scopes" | "labels" | "missing" | "evidence_ids" => "array",
         _ => "string",
@@ -164,7 +164,10 @@ impl Operation {
                 "boolean" => v.is_boolean(),
                 "object" => v.is_object(),
                 "integer" => v.as_i64().is_some_and(|n| {
-                    n >= if k == "estimate" || k == "since" {
+                    n >= if matches!(
+                        k.as_str(),
+                        "estimate" | "since" | "passed" | "failed" | "skipped"
+                    ) {
                         0
                     } else {
                         1

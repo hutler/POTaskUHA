@@ -107,11 +107,37 @@ await withProject(async ({owner,editor,p,file,base,noAccess})=>{
   const limited=await post(base+'/agents',owner,{name:'Minimal',scopes:['task.context']})
   const hidden=await get(card+'/context',limited.token)
   assert(hidden.missing.includes('build_evidence') && !JSON.stringify(hidden).includes(b.package.sha256))
-  const scopes=['task.context','task.search','task.evidence','qa.get','incident.list','assignment.list','assignment.claim',
+  const initialQA=await get(card+'/qa',owner)
+  assert.equal(initialQA.incidents[0].qa_url,'/#/TIDE/TIDE-1/qa')
+  assert.equal(initialQA.links.length,3)
+  if(!live){
+    assert.deepEqual(initialQA.links.map(r=>r.url).sort(),[
+      'https://ci.example.test/tide/build-1/try-1/B1/'+b.package.sha256,
+      'https://lode.example.test/game/main/4',
+      'https://shnir.example.test/tide/issues/lighthouse'])
+  }
+  const report={candidate_id:b.id,cycle_id:cycle.cycle_id,sha256:b.package.sha256,
+    ci_run:'build/04/12',suite:'Tide · Smoke',passed:8,failed:0,skipped:1,result:'passed'}
+  const importer=await post(base+'/agents',owner,{name:'CI',scopes:['qa.get','task.evidence','qa.import_report']})
+  const reports=card+'/qa/reports'
+  const receipt=randomUUID()
+  const sendReport=()=>post(reports,importer.token,report,{key:receipt,revision:initialQA.revision})
+  assert.equal((await sendReport()).duplicate,false)
+  assert.equal((await post(reports,owner,report,await rev())).duplicate,true)
+  await post(reports,editor.token,report,{...await rev(),fail:'forbidden'})
+  assert.deepEqual(await get(card+'/qa',owner),initialQA)
+  const scopes=['task.context','task.search','task.evidence','qa.get','qa.assist','incident.list','assignment.list','assignment.claim',
     'assignment.submit','proposal.list','proposal.create']
   const agent=await post(base+'/agents',owner,{name:'QA assistant',scopes})
   const client=await mcp(tokenFile(agent.token),p.id)
-  assert(!(await client.list()).includes('qa_verdict'))
+  const tools=await client.list()
+  for (const op of ['qa_verdict','qa_import_report','release_approve']) assert(!tools.includes(op))
+  assert(tools.includes('qa_assist'))
+  const advice=await client.call('qa_assist',{task_id:task})
+  assert.equal(advice.report_count,1)
+  assert.equal(advice.reports[0].ci_run,report.ci_run)
+  assert.deepEqual(advice.missing_checks,['manual'])
+  assert(advice.suggestions.length>0)
   assert.deepEqual(await client.call('task_evidence',{task_id:task}),proof)
   const job=await post(card+'/assignments',owner,{goal:'Предложить шаги проверки'})
   const path=base+'/assignments/'+job.id
@@ -119,6 +145,7 @@ await withProject(async ({owner,editor,p,file,base,noAccess})=>{
   const snapshot=await client.call('task_context',{task_id:task})
   const fact=kind=>snapshot.facts.find(f=>f.kind===kind)
   assert.equal(fact('verify_in').source.id,b.id)
+  assert.equal(fact('ci_report').source.sha256,b.package.sha256)
   assert.equal(fact('observed_in').source.id,old.id)
   assert.equal(fact('duplicate_candidate').text,another.key)
   assert(!snapshot.missing.includes('build_evidence'))
@@ -134,9 +161,10 @@ await withProject(async ({owner,editor,p,file,base,noAccess})=>{
   const scenario='Загрузить Cove с seed 42 и воспроизвести сценарий crash'
   await post(path+'/submit',agent.token,{generation:lease.generation,result:scenario})
   const proposal=await client.call('proposal_create',{task_id:task,assignment_id:job.id,expected_revision:cycle.revision,
-    idempotency_key:randomUUID(),evidence_ids:[fact('verify_in').id],missing:snapshot.missing,
+    idempotency_key:randomUUID(),evidence_ids:[fact('verify_in').id,fact('ci_report').id],missing:snapshot.missing,
     hypothesis:'Проверить сборку после исправления',action:{kind:'comment.add',text:scenario}})
-  assert.equal(proposal.facts[0].source.id,b.id)
+  assert(proposal.facts.some(f=>f.source.id===b.id))
+  assert(proposal.facts.some(f=>f.source.ci_run===report.ci_run))
   await client.close()
   const form=()=>({cycle_id:cycle.cycle_id,candidate_id:b.id,result:'passed',scenario})
   const verdict=card+'/qa/verdict'
@@ -146,6 +174,8 @@ await withProject(async ({owner,editor,p,file,base,noAccess})=>{
   const stale=form()
   const previous=cycle.revision
   cycle=await select()
+  assert.equal((await get(card+'/qa/assist',owner)).report_count,0)
+  assert.equal((await get(card+'/qa/assist?cycle_id='+report.cycle_id,owner)).report_count,1)
   await post(verdict,qa,stale,{revision:previous,fail:'revision_conflict'})
   await post(verdict,qa,{...form(),result:'failed',comment:'Контрольный отказ на первом прогоне',expected:'Сцена загружается',actual:'Клиент закрылся'},await rev())
   assert.equal((await state()).status,'in_progress')
@@ -197,6 +227,7 @@ await withProject(async ({owner,editor,p,file,base,noAccess})=>{
       const currentQA=await get(card+'/qa',owner)
       const next=await evidence()
       assert.deepEqual(currentQA.verdicts,passed.verdicts)
+      assert.deepEqual(currentQA.links,initialQA.links)
       assert.equal(currentQA.candidate.sources.find(s=>s.kind==='lode').revision,4)
       assert.equal(next.packages.filter(p=>p.external_id==='B2').length,1)
       assert.equal(next.changes.filter(s=>s.source.revision===5).length,1)
@@ -243,7 +274,11 @@ await withProject(async ({owner,editor,p,file,base,noAccess})=>{
   await until(async()=>(await connections()).length===0)
   assert.deepEqual((await evidence()).packages,[])
   assert.deepEqual(await incidents(),[])
-  assert(!(await get(card+'/qa',owner)).candidate)
+  const restricted=await get(card+'/qa',owner)
+  assert(!restricted.candidate && !restricted.links)
+  await post(reports,importer.token,report,{key:receipt,revision:initialQA.revision,fail:'not_found'})
+  assert(!JSON.stringify(await get(base+'/releases',owner)).includes(b.package.sha256))
+  assert.equal((await get(card+'/qa',qa)).links.length,3)
   assert.equal((await get(card+'/qa',qa)).candidate.id,b.id)
   console.log('Git, Lode, Smelter, Shnir: late event, regression, quarantine, offline retry, ACL OK')
   if(!live){

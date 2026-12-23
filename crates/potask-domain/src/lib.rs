@@ -9,6 +9,8 @@ pub const AGENT_OPERATIONS: &[&str] = &[
     "change.list",
     "incident.list",
     "qa.get",
+    "qa.assist",
+    "qa.import_report",
     "assignment.list",
     "proposal.list",
     "assignment.claim",
@@ -46,6 +48,9 @@ pub fn may_use(op: &str, role: &str) -> bool {
         "suggestion.list" => ROLES.contains(&role),
         "suggestion.decide" => ROLES.contains(&role) && role != "viewer",
         "qa.verdict" => role == "qa",
+        "qa.assist" | "release.overview" => ROLES.contains(&role),
+        "qa.import_report" => matches!(role, "owner" | "planner" | "qa"),
+        "release.approve" => matches!(role, "owner" | "planner"),
         "connection.list" | "task.evidence" | "change.list" | "incident.list" | "qa.get" => {
             ROLES.contains(&role)
         }

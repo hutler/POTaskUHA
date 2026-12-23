@@ -1150,6 +1150,50 @@ progress::-moz-progress-bar {
 .check-group legend {
   font-weight: 600;
 }
+.release-overview {
+  margin-bottom: 20px;
+}
+.release-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(345px, 100%), 1fr));
+  align-items: start;
+  gap: 14px;
+  margin-top: 12px;
+}
+.release-card {
+  min-width: 0;
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: white;
+}
+.release-card h3 {
+  margin: 0;
+  font-size: 17px;
+}
+.release-card .grow {
+  flex-basis: 110px;
+}
+.release-build {
+  padding: 10px 12px;
+  background: #f4f8ff;
+  border-radius: 8px;
+}
+.release-blocker {
+  margin: 8px 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.release-blocker .handle,
+.release-blocker .row {
+  font-size: 13px;
+}
+.release-approved {
+  font-weight: 550;
+  color: #16604d;
+}
 .plan-section {
   border: 1px solid var(--line);
   border-radius: 12px;
@@ -1567,6 +1611,26 @@ progress::-moz-progress-bar {
 .quality {
   margin: 12px 0;
   overflow: hidden;
+  scroll-margin-top: 66px;
+}
+.qa-links {
+  margin: 8px 0;
+  font-size: 13px;
+}
+.qa-suggestions {
+  margin: 8px 0;
+  padding-left: 18px;
+}
+.qa-suggestions li + li {
+  margin-top: 5px;
+}
+.qa-report {
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+.qa-report .grow {
+  flex-basis: 120px;
 }
 .quality > .row {
   padding: 10px 14px;
@@ -1630,7 +1694,8 @@ progress::-moz-progress-bar {
 .qa-target .row:last-child {
   margin: 10px 0 3px;
 }
-.verdicts {
+.verdicts,
+.qa-assist {
   padding: 9px 14px;
   margin: 0;
   border-top: 1px solid var(--line);
@@ -1676,6 +1741,7 @@ progress::-moz-progress-bar {
   .quality > .row,
   .qa-observed,
   .qa-target,
+  .qa-assist,
   .verdicts,
   .build-tile {
     padding: 10px;

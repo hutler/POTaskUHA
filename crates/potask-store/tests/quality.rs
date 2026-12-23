@@ -298,8 +298,27 @@ fn changing_profile_retires_selection_and_v4_verdict_keeps_unknown_method() {
         .call(&qa, "qa.verdict", Site::verdict(&original, "passed"))
         .unwrap();
     let db = s.connection();
-    db.execute_batch("DROP TABLE qa_checks; PRAGMA user_version=4;")
+    let drop_v6 = "ALTER TABLE connections DROP COLUMN permalink;
+                   DROP TABLE qa_reports; DROP TABLE release_approvals;";
+    db.execute_batch(&format!("{drop_v6} PRAGMA user_version=5;"))
         .unwrap();
+    drop(db);
+    let migrated = Store::open(s.root.path()).unwrap();
+    let preserved = migrated
+        .call(
+            "qa.get",
+            &s.owner,
+            json!({"task_id":old,"project_id":s.project}),
+        )
+        .unwrap();
+    assert_eq!(preserved["verdicts"], passed["verdicts"]);
+    assert_eq!(preserved["checks"][0]["kind"], "manual");
+    drop(migrated);
+    let db = s.connection();
+    db.execute_batch(&format!(
+        "{drop_v6} DROP TABLE qa_checks; PRAGMA user_version=4;"
+    ))
+    .unwrap();
     for _ in 0..2 {
         let reopened = Store::open(s.root.path()).unwrap();
         let q = reopened

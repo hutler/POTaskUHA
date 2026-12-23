@@ -108,6 +108,8 @@ async function actionFor(button: HTMLElement) {
       return changeRole(button)
     case 'open':
       return openTask(id)
+    case 'openQA':
+      return openTask(id, true)
     case 'editComment':
       return editComment(id)
     case 'archiveTask':
@@ -193,6 +195,7 @@ document.addEventListener('change', (event) => {
   if (input.name === 'status' && input.closest('[data-form=transition]'))
     one<HTMLButtonElement>('[data-form=transition] button').disabled = input.value === detail?.status
   const file = input.files?.[0]
+  if (input.id === 'reportFile' && file) run(() => loadReportFile(input, file))
   if (input.id === 'attachment' && file) run(() => upload(file))
 })
 document.addEventListener('input', (event) => {

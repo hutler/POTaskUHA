@@ -11,6 +11,7 @@ pub struct Connection {
     #[serde(default)]
     pub branch: Option<String>,
     pub roles: Vec<String>,
+    pub permalink: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -74,6 +75,53 @@ fn origin(s: &str) -> bool {
         && name
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-'))
+}
+
+// The operator owns the origin and route. An event can only supply a
+// single encoded segment, never credentials, host, channel or query.
+fn valid_link(kind: &str, template: &str, suite_origin: Option<&str>) -> bool {
+    let Some((host, path)) = template
+        .strip_prefix("https://")
+        .and_then(|s| s.split_once('/'))
+    else {
+        return false;
+    };
+    let address = format!("https://{host}");
+    if !origin(&address)
+        || template.len() > 1024
+        || suite_origin.is_some_and(|s| s.trim_end_matches('/') != address)
+    {
+        return false;
+    }
+    let mut exact = false;
+    for segment in path.strip_prefix("#/").unwrap_or(path).split('/') {
+        match (kind, segment) {
+            (_, "{project}") | ("lode", "{branch}") | ("smelter", "{run_id}" | "{attempt_id}") => {}
+            ("lode", "{revision}")
+            | ("shnir", "{issue_id}")
+            | ("smelter", "{package_id}" | "{sha256}") => exact = true,
+            _ if valid_id(segment) => (),
+            _ => return false,
+        }
+    }
+    exact
+}
+
+#[test]
+fn permalink_is_an_exact_route_on_a_trusted_origin() {
+    let valid = |link| valid_link("smelter", link, Some("https://ci.test/"));
+    assert!(valid("https://ci.test/{project}/packages/{package_id}"));
+    for bad in [
+        "https://ci.test/latest",
+        "https://ci.test/{run_id}/qa",
+        "https://ci.test/{package_id}?token=private",
+        "https://wrong.test/{package_id}",
+        "https://ci.test/{package_id}/..",
+        "https://ci.test@wrong.test/{package_id}",
+        "http://ci.test/{package_id}",
+    ] {
+        assert!(!valid(bad));
+    }
 }
 
 pub fn validate_suite(s: &Value) -> Result<()> {
@@ -158,6 +206,13 @@ pub fn bindings(dir: &Path) -> Result<Vec<Binding>> {
                     return Err(Fault::Invalid);
                 }
                 addr = v["origin"].clone();
+            }
+            if src
+                .permalink
+                .as_deref()
+                .is_some_and(|link| !valid_link(&src.kind, link, addr.as_str()))
+            {
+                return Err(Fault::Invalid);
             }
             let identity = hash(
                 &json!([src.kind, src.project, src.branch, addr, p.root, src.path]).to_string(),

@@ -80,11 +80,15 @@ try {
     type: 'bug',
     priority: 'high',
     discipline: 'Движок',
+    version: 'Tide 1.0',
     assignee_id: tester.user_id,
   })
   const task = base + '/tasks/' + issue.id
   const optional = await api(base + '/tasks', {
     title: 'Проверить масштаб карты',
+    platform: 'Linux',
+    version: 'Tide 1.0',
+    assignee_id: tester.user_id,
     type: 'bug',
     qa_required: true,
   })
@@ -138,6 +142,8 @@ try {
   await idle()
   assert.equal(await rows.count(), 2)
   assert.equal(await p.locator(action('createIncident')).count(), 0)
+  const reverse = await p.locator('[data-incident="' + incident + '"] a.qa-backlink').getAttribute('href')
+  assert.equal(reverse, '/#/TIDE/' + issue.key + '/qa')
   console.log('Shnir: grouped events, link, create, 390/1440 OK')
   await click(card(issue.key))
   await act('evidence')
@@ -185,6 +191,15 @@ try {
   await p.waitForSelector('.qa-target .proof.confirmed')
   assert.equal(await p.locator(action('verdict')).count(), 0)
   assert.equal((await api(task + '/qa')).candidate_id, candidate.id)
+  for (const [kind, href] of [
+    ['smelter', 'https://ci.example.test/tide/build-1/try-1/B1/' + candidate.package.sha256],
+    ['lode', 'https://lode.example.test/game/main/4'],
+    ['shnir', 'https://shnir.example.test/tide/issues/lighthouse'],
+  ]) {
+    const link = p.locator('.qa-links [data-source="' + kind + '"]').first()
+    assert.equal(await link.getAttribute('href'), href)
+    assert((await link.getAttribute('rel')).includes('noreferrer'))
+  }
   const worker = await api(base + '/agents', {
     name: 'Scout',
     scopes: [
@@ -248,7 +263,7 @@ try {
   })
   assert(login.ok())
   const owner = p
-  await qa.goto(url + '/#/TIDE/' + issue.key)
+  await qa.goto(url + reverse)
   p = qa
   await p.waitForSelector(
     card(issue.key) + ' .build-label:has-text("' + candidate.package.sha256.slice(0, 8) + '")',
@@ -297,6 +312,24 @@ try {
   await p.waitForSelector('.qa-check:has-text("NullRHI")')
   assert.equal((await api(task)).status, 'in_review')
   assert.equal((await api(task + '/qa')).verdicts.length, 1)
+  await click('details.qa-assist summary')
+  await p.waitForSelector('.qa-suggestions:has-text("GPU")')
+  const report = { ci_run: '42/1', suite: 'Lighthouse', result: 'passed', passed: 3, failed: 0, sha256: candidate.package.sha256 }
+  await act('importReport')
+  await p.fill('dialog [name=report]', JSON.stringify({ ...report, sha256: '0'.repeat(64) }))
+  await click('dialog [data-form=importReport] .primary')
+  await p.waitForSelector('dialog .error:focus')
+  assert.equal((await api(task + '/qa/assist')).report_count, 0)
+  await p.setInputFiles('#reportFile', { name: 'ci.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(report)) })
+  await p.waitForFunction(() => document.querySelector('dialog [name=report]')?.value.includes('42/1') && !document.querySelector('dialog [name=report]').value.includes('0'.repeat(64)))
+  await click('dialog [data-form=importReport] .primary')
+  await p.waitForSelector('.qa-report:has-text("Lighthouse")')
+  await overflow()
+  assert.equal((await api(task)).status, 'in_review')
+  const blocked = (await api(base + '/releases')).platforms.find((row) => row.platform === 'Win64')
+  assert(!blocked.ready && !blocked.approval)
+  assert.deepEqual(blocked.blockers[0].missing_checks, ['gpu'])
+  assert.equal(blocked.blockers[0].assignee, 'Вера')
   await act('verdict')
   assert.equal(await p.inputValue('dialog [name=check_kind]'), 'gpu')
   await p.fill('dialog [name=scenario]', scenario)
@@ -326,6 +359,23 @@ try {
   p = owner
   await p.bringToFront()
   await escape()
+  await nav(p, 'versions')
+  const release = '.release-card[data-platform="Win64"][data-version="Tide 1.0"]'
+  await p.waitForSelector(release + ' [data-action=approveRelease]')
+  assert.equal((await api(base + '/releases')).platforms.find((r) => r.platform === 'Win64').approval, null)
+  await p.waitForSelector('.release-card[data-platform="Linux"] .release-blocker:has-text("Вера")')
+  await p.setViewportSize({ width: 390, height: 844 })
+  await overflow()
+  await click(release + ' [data-action=approveRelease]')
+  await p.waitForSelector('dialog samp:has-text("' + candidate.package.sha256 + '")')
+  await overflow()
+  await click('dialog [data-form=approveRelease] .primary')
+  await p.waitForSelector(release + ' .release-approved:has-text("Марина")')
+  await overflow()
+  await p.setViewportSize({ width: 1440, height: 940 })
+  await p.waitForSelector('#toast:empty', { state: 'attached' })
+  await screenshot('M12-release')
+  console.log('Per-package links, CI file import and separate release approval OK')
   const event = fixture.events[0]
   const delayed = { ...event, event_id: 'delayed', occurred_at: '2026-01-02T10:00:06Z' }
   const reopened = {
@@ -373,7 +423,10 @@ try {
   if (process.env.UX_SCREENSHOTS)
     await p.locator('.quality').screenshot({ path: join(process.env.UX_SCREENSHOTS, 'M12-checks.png') })
   await escape()
-  console.log('Late, unknown, repeated regression and original package preserved OK')
+  await nav(p, 'versions')
+  await p.waitForSelector(release + ' .release-blocker')
+  assert.equal(await p.locator(release + ' .release-approved').count(), 0)
+  console.log('Late, unknown, repeated regression and original package preserved, release blocked OK')
   await nav(p, 'tasks')
   await click(card(optional.key))
   await act('pickBuild')

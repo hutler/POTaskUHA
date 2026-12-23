@@ -33,6 +33,7 @@ interface PlanData {
   sprints: Sprint[]
   versions: string[]
   saved: SavedFilter[]
+  releases: ReleaseOverview | null
 }
 let planning: PlanData
 let filters: Record<string, string> = {}
@@ -74,13 +75,14 @@ async function readBoard(base: string) {
   return result
 }
 async function getPlanning(base: string): Promise<PlanData> {
-  const [board, sprints, versions, saved] = await Promise.all([
+  const [board, sprints, versions, saved, releases] = await Promise.all([
     readBoard(base),
     items<Sprint>(base + '/sprints'),
     items<{ name: string }>(base + '/versions'),
     items<SavedFilter>(base + '/filters'),
+    currentPage === 'versions' ? optionalRead(request<ReleaseOverview>(base + '/releases')) : null,
   ])
-  return { board, sprints, versions: versions.map((v) => v.name), saved }
+  return { board, sprints, versions: versions.map((v) => v.name), saved, releases }
 }
 async function refreshBoard(focus?: string) {
   await loadProject()

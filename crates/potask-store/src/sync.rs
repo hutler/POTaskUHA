@@ -8,9 +8,9 @@ fn register(db: &Connection, sources: &[Binding], startup: bool) -> Result<()> {
     for b in sources {
         let c = &b.source;
         db.execute(
-            "INSERT INTO connections(project,instance,kind,roles,identity,due)
-            SELECT ?1,?2,?3,?4,?5,?6 WHERE EXISTS(SELECT 1 FROM projects WHERE id=?1)
-            ON CONFLICT(project,instance) DO UPDATE SET active=1,roles=excluded.roles
+            "INSERT INTO connections(project,instance,kind,roles,identity,due,permalink)
+            SELECT ?1,?2,?3,?4,?5,?6,?7 WHERE EXISTS(SELECT 1 FROM projects WHERE id=?1)
+            ON CONFLICT(project,instance) DO UPDATE SET active=1,roles=excluded.roles,permalink=excluded.permalink
             WHERE identity=excluded.identity",
             params![
                 b.project_id,
@@ -18,7 +18,8 @@ fn register(db: &Connection, sources: &[Binding], startup: bool) -> Result<()> {
                 c.kind,
                 json!(c.roles).to_string(),
                 b.identity,
-                now()
+                now(),
+                c.permalink
             ],
         )?;
     }

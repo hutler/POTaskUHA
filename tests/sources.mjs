@@ -10,6 +10,9 @@ export function configure(root, project_id, dir, roles = ['owner', 'qa', 'member
     {kind:'smelter',instance:'ci',project:'tide',path:'smelter.json',roles},
     {kind:'shnir',instance:'crash',project:'tide',path:'shnir.json',roles},
   ]
+  connections.find(c=>c.kind==='lode').permalink='https://lode.example.test/{project}/{branch}/{revision}'
+  connections.find(c=>c.kind==='smelter').permalink='https://ci.example.test/{project}/{run_id}/{attempt_id}/{package_id}/{sha256}'
+  connections.find(c=>c.kind==='shnir').permalink='https://shnir.example.test/{project}/issues/{issue_id}'
   writeFileSync(join(root,'integrations.json'), JSON.stringify({schema_version:1,projects:[{project_id,root:dir,connections}]}))
 }
 

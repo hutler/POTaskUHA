@@ -207,7 +207,7 @@ pub(super) fn ingest(ctx: &Request, item: &Value) -> Result<Value> {
 
 // Re-read all source permissions even for historical snapshots. Never replace
 // the stored package by the current target of a mutable channel.
-fn package_for_reader(ctx: &Request, task: &str, id: &str) -> Result<Option<Value>> {
+pub(super) fn package_for_reader(ctx: &Request, task: &str, id: &str) -> Result<Option<Value>> {
     if !ctx.actor.allows("task.evidence") {
         return Ok(None);
     }
@@ -286,6 +286,12 @@ fn incident(ctx: &Request, id: &str) -> Result<Value> {
         })))?.collect::<rusqlite::Result<Vec<_>>>()?;
     item["events"] = json!(events);
     item["history"] = json!(links(ctx, id)?);
+    if ctx.actor.allows("qa.get")
+        && let Some(key) = item["task_key"].as_str()
+        && let Some((project, _)) = key.split_once('-')
+    {
+        item["qa_url"] = json!(format!("/#/{project}/{key}/qa"));
+    }
     Ok(item)
 }
 
@@ -418,10 +424,10 @@ fn resolve(ctx: &Request) -> Result<Value> {
     incident(ctx, id)
 }
 
-struct Cycle {
-    id: String,
-    candidate: String,
-    snapshot: Value,
+pub(super) struct Cycle {
+    pub(super) id: String,
+    pub(super) candidate: String,
+    pub(super) snapshot: Value,
 }
 
 fn active(ctx: &Request, task: &str) -> Result<Option<Cycle>> {
@@ -444,7 +450,7 @@ fn active(ctx: &Request, task: &str) -> Result<Option<Cycle>> {
         .transpose()
 }
 
-fn visible_cycle(ctx: &Request, task: &str) -> Result<Option<Cycle>> {
+pub(super) fn visible_cycle(ctx: &Request, task: &str) -> Result<Option<Cycle>> {
     if !ctx.actor.allows("qa.get") {
         return Ok(None);
     }
@@ -605,7 +611,7 @@ fn checked_package(ctx: &Request, task: &str, id: &str) -> Result<Value> {
     }
     Ok(package)
 }
-fn recheck(ctx: &Request, task: &str, cycle: &Cycle) -> Result<()> {
+pub(super) fn recheck(ctx: &Request, task: &str, cycle: &Cycle) -> Result<()> {
     let package = checked_package(ctx, task, &cycle.candidate)?;
     if same_package(&package, &cycle.snapshot) {
         Ok(())
@@ -794,7 +800,12 @@ pub(super) fn execute(ctx: &Request) -> Result<Value> {
         return Ok(json!({"items":incidents(ctx,task.as_deref())?}));
     }
     if ctx.op == "qa.get" {
-        return get(ctx, &tasks::resolve(ctx, text(ctx.input, "task_id")?)?);
+        let mut data = get(ctx, &tasks::resolve(ctx, text(ctx.input, "task_id")?)?)?;
+        let links = permalinks::for_qa(ctx, &data)?;
+        if !links.is_empty() {
+            data["links"] = json!(links);
+        }
+        return Ok(data);
     }
     if ctx.actor.owner.is_some() || ctx.actor.role == "viewer" {
         return Err(Error::forbidden());

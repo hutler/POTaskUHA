@@ -52,6 +52,7 @@ function backlogView() {
 function versionsView() {
   const names = new Set([...planning.versions, ...tasks.map((t) => t.version).filter(Boolean)])
   return (
+    releaseOverview(planning.releases) +
     (canPlan() ? '<button class="primary" data-action="newVersion">Создать версию</button>' : '') +
     (Array.from(names)
       .map((name) => {
