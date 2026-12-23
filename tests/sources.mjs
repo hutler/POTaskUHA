@@ -3,20 +3,22 @@ import { join } from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 
-export function configure(root, project_id, dir, roles = ['owner', 'qa', 'member', 'planner']) {
+export function configure(root, project_id, dir, roles = ['owner', 'qa', 'member', 'planner'], links = true) {
   const connections = [
     {kind:'git',instance:'git',project:'client',path:'client',branch:'main',roles},
     {kind:'lode',instance:'source',project:'game',path:'lode.json',branch:'main',roles},
     {kind:'smelter',instance:'ci',project:'tide',path:'smelter.json',roles},
     {kind:'shnir',instance:'crash',project:'tide',path:'shnir.json',roles},
   ]
-  connections.find(c=>c.kind==='lode').permalink='https://lode.example.test/{project}/{branch}/{revision}'
-  connections.find(c=>c.kind==='smelter').permalink='https://ci.example.test/{project}/{run_id}/{attempt_id}/{package_id}/{sha256}'
-  connections.find(c=>c.kind==='shnir').permalink='https://shnir.example.test/{project}/issues/{issue_id}'
+  if(links){
+    connections.find(c=>c.kind==='lode').permalink='https://lode.example.test/{project}/{branch}/{revision}'
+    connections.find(c=>c.kind==='smelter').permalink='https://ci.example.test/{project}/{run_id}/{attempt_id}/{package_id}/{sha256}'
+    connections.find(c=>c.kind==='shnir').permalink='https://shnir.example.test/{project}/issues/{issue_id}'
+  }
   writeFileSync(join(root,'integrations.json'), JSON.stringify({schema_version:1,projects:[{project_id,root:dir,connections}]}))
 }
 
-export async function seedSources(root, project, key, fixRevision = 2) {
+export async function seedSources(root, project, key, fixRevision = 2, links = true) {
   const dir = join(root, 'sources')
   const cwd = join(dir,'client')
   mkdirSync(cwd, {recursive:true})
@@ -44,6 +46,6 @@ export async function seedSources(root, project, key, fixRevision = 2) {
     occurred_at:'2026-01-02T10:00:0'+n+'Z',summary:n===3?'Тайм-аут загрузки острова':'Сбой при загрузке маяка',
     build_id:'scene',snapshot_id:'level-'+n,package_instance:'ci',package_id:'B0',package_sha256:packages[0].package.sha256}))
   write('shnir','crash','tide',events)
-  configure(root,project,dir)
+  configure(root,project,dir,undefined,links)
   return {dir,packages,events,write,git,lode}
 }

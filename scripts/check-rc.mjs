@@ -16,6 +16,12 @@ const info=execFileSync(binary,['--version'],{cwd:dir,encoding:'utf8'}).trim()
 assert.equal(info,'potask '+manifest.version)
 const record={version:manifest.version,commit:manifest.commit,os:process.platform,node:process.version,
   sha256:manifest.binary.sha256,manifest:hash(read('manifest.json')),steps:[]}
+const previous=process.argv[3] && resolve(process.argv[3])
+if(previous){
+  record.upgrade={from:execFileSync(previous,['--version'],{encoding:'utf8'}).trim(),
+    sha256:hash(readFileSync(previous)),fixture:'Tide',gpu:false}
+  assert.equal(record.upgrade.from,'potask 1.0.0-rc.2')
+}
 mkdirSync('target/ci',{recursive:true})
 for(const test of ['deploy','maintenance','update','audit','e2e','planning','delegation','integrations',
   'gantt','imports','extensions','cli-writes','ux-server','ux-board','ux-quality','ux-gantt','ux-admin','observe']){
@@ -24,7 +30,9 @@ for(const test of ['deploy','maintenance','update','audit','e2e','planning','del
   const at=performance.now()
   record.steps.push(step)
   try {
-    execFileSync(process.execPath,['tests/'+test+'.mjs',binary],{stdio:'inherit',timeout:240000,env:{...process.env,CI:'true'}})
+    const args=['tests/'+test+'.mjs',binary]
+    if(test==='update' && previous)args.push(previous)
+    execFileSync(process.execPath,args,{stdio:'inherit',timeout:240000,env:{...process.env,CI:'true'}})
     assert.equal(hash(read(manifest.binary.name)),record.sha256)
     step.ok=true
   }finally{

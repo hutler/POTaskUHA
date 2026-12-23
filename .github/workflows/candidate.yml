@@ -7,6 +7,10 @@ on:
         type: choice
         default: both
         options: [both, linux, windows]
+      tracker_acceptance:
+        description: A12 tracker-only checks with RC2 upgrade instead of the A10 load run
+        type: boolean
+        default: false
       recipient:
         description: Optional public X.509 recipient (base64 DER) for a one-day encrypted handoff
         type: string
@@ -34,7 +38,25 @@ jobs:
       - run: node scripts/build-rc.mjs
       - run: node scripts/package.mjs --binary target/release/${{ runner.os == 'Windows' && 'potask.exe' || 'potask' }} --out target/candidate
       - run: node tests/operator.mjs
+      - name: Fetch the pinned RC2 source for the upgrade test
+        if: inputs.tracker_acceptance
+        uses: actions/checkout@v4
+        with:
+          ref: 5a1a871cfbefa2ae5016ffe6af55c82bd55d37e1
+          path: target/previous
+          persist-credentials: false
+      - name: Build a native RC2 for the disposable installation
+        if: inputs.tracker_acceptance
+        working-directory: target/previous
+        run: |
+          npm --prefix web ci --no-fund --no-audit
+          npm --prefix web run build
+          cargo build --locked -p potask
+      - name: Run packaged checks with the previous version
+        if: inputs.tracker_acceptance
+        run: node scripts/check-rc.mjs target/candidate/extracted target/previous/target/debug/${{ runner.os == 'Windows' && 'potask.exe' || 'potask' }}
       - run: node scripts/check-rc.mjs
+        if: ${{ !inputs.tracker_acceptance }}
       - name: Check packaged Windows service
         if: runner.os == 'Windows'
         env:
@@ -46,9 +68,10 @@ jobs:
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
         run: sudo --preserve-env=GITHUB_ACTIONS,RUNNER_ENVIRONMENT "$(command -v node)" tests/service-ci.mjs target/candidate/extracted/potask
       - name: A10 warm-up and measurement
+        if: ${{ !inputs.tracker_acceptance }}
         run: node tests/load/run.mjs --full --binary target/candidate/extracted/${{ runner.os == 'Windows' && 'potask.exe' || 'potask' }} --cpu-note "GitHub-hosted VM, shared with client" --storage "Runner temporary volume, physical media unverified" --out target/ci/load.json
       - name: Encrypt the verified ZIP for the operator
-        if: success() && inputs.recipient != ''
+        if: success() && !inputs.tracker_acceptance && inputs.recipient != ''
         shell: bash
         env:
           RECIPIENT: ${{ inputs.recipient }}
@@ -59,7 +82,7 @@ jobs:
           printf '%s' "$RECIPIENT" | base64 --decode | openssl x509 -inform DER -out recipient.pem
           openssl cms -encrypt -binary -aes-256-gcm -outform DER -in potask-*.zip -out verified.cms recipient.pem
       - name: Hand off only the encrypted candidate
-        if: success() && inputs.recipient != ''
+        if: success() && !inputs.tracker_acceptance && inputs.recipient != ''
         uses: actions/upload-artifact@v4
         with:
           name: rc-transfer-${{ runner.os }}-x64
@@ -70,7 +93,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: rc-checks-${{ runner.os }}-x64
+          name: ${{ inputs.tracker_acceptance && 'a12' || 'rc' }}-checks-${{ runner.os }}-x64
           path: |
             target/ci/*.json
             target/candidate/*.sha256

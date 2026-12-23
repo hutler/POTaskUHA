@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from 'node:fs'
+import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from 'node:fs'
 import { request } from 'node:https'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -12,7 +12,7 @@ import { join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { setTimeout as delay } from 'node:timers/promises'
 
-const binary = resolve(process.argv[2] || (process.platform === 'win32' ? 'target/debug/potask.exe' : 'target/debug/potask'))
+let binary = resolve(process.argv[2] || (process.platform === 'win32' ? 'target/debug/potask.exe' : 'target/debug/potask'))
 let temp, root, other, cert, secret
 const children = new Set()
 let address, server, ca
@@ -424,16 +424,25 @@ async function collaboration({ owner, file, editor, p, base, noAccess }) {
 }
 
 // One fixture per process at a time. Importing the module never starts a server.
-async function withProject(test) {
+async function withProject(test, previousBinary) {
   assert(!temp, 'An e2e fixture is already running')
+  const original = binary
   temp = mkdtempSync(join(tmpdir(), 'potask-e2e-'))
   root = join(temp, 'server')
   other = join(temp, 'other')
   cert = join(root, 'cert.pem')
   secret = join(root, 'activation.txt')
   try {
-    await test(await onboarding())
+    if (previousBinary) {
+      // Only a disposable copy is ever updated. No installation or checkout is modified.
+      const dir = join(temp, 'installed')
+      mkdirSync(dir)
+      binary = join(dir, process.platform === 'win32' ? 'potask.exe' : 'potask')
+      copyFileSync(previousBinary, binary)
+    }
+    await test(await onboarding(), binary)
   } finally {
+    binary = original
     for (const child of children) await stopChild(child)
     rmSync(temp, { recursive: true, force: true, maxRetries: 4, retryDelay: 100 })
     temp = undefined

@@ -233,7 +233,7 @@ await withProject(async ({owner,editor,p,file,base,noAccess})=>{
       assert.equal(next.changes.filter(s=>s.source.revision===5).length,1)
       assert.equal((await state()).status,'done')
     }
-    console.log('AstraAnim: r4 verdict preserved through two imports of r5')
+    console.log('A12 synthetic Tide: r4 verdict preserved through two imports of r5')
   }
   const rows=read('shnir').items
   write('shnir',[...rows,{...rows[0],summary:'conflicting delivery'},{...rows[0],project:'foreign',event_id:'wrong'},
