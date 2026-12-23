@@ -137,13 +137,31 @@ await withProject(async ({base,owner,p},installed)=>{
   const fixture=await seedSources(root,p.id,accepted.key,4,false)
   const {packages,write,dir,lode}=fixture
   const path=t=>base+'/tasks/'+t.id
-  await post(base+'/connections/sync',owner,{})
-  for(let n=0;;n++){
-    const {items}=await get(base+'/connections',owner)
-    if(items.length===4 && items.every(i=>i.status==='online'))break
-    if(n>=150)assert.fail('Tide sources were not synchronized')
-    await sleep(100)
+  const list=async()=>(await get(base+'/connections',owner)).items
+  const reconciled=async (old,expected='online')=>{
+    // A previous worker may have held a 60s lease when the server stopped.
+    // Wait for this generation of all four sources, not cached status alone.
+    const deadline=Date.now()+80_000
+    let pending
+    do{
+      const rows=await list()
+      pending=rows.filter(r=>!r.last_sync || r.last_sync===old.find(c=>c.instance===r.instance)?.last_sync
+        || r.status!==(r.kind==='smelter'?expected:'online'))
+      if(rows.length===4 && !pending.length)return rows
+      await sleep(150)
+    }while(Date.now()<deadline)
+    assert.fail('Tide sync timeout: '+pending.map(r=>r.kind+' '+r.status).join(', '))
   }
+  const sync=async expected=>{
+    const old=await list()
+    await post(base+'/connections/sync',owner,{})
+    return reconciled(old,expected)
+  }
+  const resume=async old=>{
+    await startServer()
+    await reconciled(old)
+  }
+  await sync()
   const evidence=await get(path(accepted)+'/evidence',owner)
   const fixes=evidence.changes.filter(c=>c.role==='mentioned' && !c.source.shelf_id)
   assert.equal(fixes.length,2)
@@ -163,6 +181,7 @@ await withProject(async ({base,owner,p},installed)=>{
   },{revision:cycle.revision})
   const verdict=await pass(accepted,await select(accepted))
   const cycle=await select(pending)
+  const beforeUpgrade=await list()
   await stopChild([...children][0])
   if(!previous){
     legacySchema(join(root,'potask.db'),5)
@@ -181,7 +200,7 @@ await withProject(async ({base,owner,p},installed)=>{
   if(previous)assert.equal(hash(previous),before)
   assert.equal(versionOf(),execFileSync(candidate,['--version'],{encoding:'utf8'}).trim())
   configure(root,p.id,fixture.dir)
-  await startServer()
+  await resume(beforeUpgrade)
   const verifyR4=async()=>{
     const saved=await get(path(accepted)+'/qa',qa)
     assert.deepEqual(saved.verdicts,verdict.verdicts)
@@ -207,8 +226,9 @@ await withProject(async ({base,owner,p},installed)=>{
   assert.equal(row(ready).approval,null)
   await post(base+'/releases/approve',qa,request,{revision:ready.revision,fail:'forbidden'})
   const decision=await post(base+'/releases/approve',owner,request,{revision:ready.revision})
+  const beforeRestart=await list()
   await stopChild([...children][0])
-  await startServer()
+  await resume(beforeRestart)
   await verifyR4()
   assert.equal((await get(path(pending)+'/qa/assist',qa)).report_count,1)
   assert.equal(row(await state()).approval.id,decision.id)
@@ -224,18 +244,7 @@ await withProject(async ({base,owner,p},installed)=>{
   writeFileSync(join(dir,file),bytes)
   Object.assign(r5.package,{file,size:bytes.length,sha256:hash(join(dir,file))})
   const change={branch:'main',revision:5,message:accepted.key+' follow-up'}
-  const sync=async expected=>{
-    const list=async()=>(await get(base+'/connections',owner)).items
-    const old=await list()
-    await post(base+'/connections/sync',owner,{})
-    for(let n=0;n<200;n++){
-      const rows=await list()
-      if(rows.length===4 && rows.every(r=>r.last_sync && r.last_sync!==old.find(c=>c.instance===r.instance)?.last_sync
-        && r.status===(r.kind==='smelter'?expected:'online')))return rows
-      await sleep(100)
-    }
-    assert.fail('Timed out waiting for Tide source reconciliation')
-  }
+
   const verifyDelivery=async()=>{
     await verifyR4()
     const {changes,packages:seen}=await get(path(accepted)+'/evidence',owner)
@@ -252,11 +261,11 @@ await withProject(async ({base,owner,p},installed)=>{
     assert.notEqual(current.candidate.id,next.id)
     return seen
   }
+  const beforeDelivery=await list()
   await stopChild([...children][0])
   write('lode','source','game',[...lode,change])
   write('smelter','ci','tide',[...packages,r5])
-  await startServer()
-  await sync('online')
+  await resume(beforeDelivery)
   const first=await verifyDelivery()
   write('lode','source','game',[change,change,...lode])
   write('smelter','ci','tide',[r5,r5,...packages])
