@@ -10,6 +10,39 @@
   --paper: #f7f8fa;
   --indigo: #344e9b;
 }
+.managed-view {
+  margin: 0 auto;
+  width: min(940px, 100%);
+  padding: clamp(16px, 4vw, 44px);
+  overflow: auto;
+  max-height: 100dvh;
+}
+.managed-view header {
+  background: var(--nav);
+  color: white;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 14px 18px;
+  border-radius: 12px;
+}
+.managed-view ul {
+  padding: 0;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.managed-view li {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 16px;
+  align-items: center;
+  padding: 14px;
+  overflow-wrap: anywhere;
+}
+.managed-view li + li { border-top: 1px solid var(--line); }
+.managed-view strong { color: var(--indigo); }
+.managed-view small, .managed-view p { color: var(--muted); }
 body,
 button,
 input,

@@ -298,7 +298,15 @@ fn changing_profile_retires_selection_and_v4_verdict_keeps_unknown_method() {
         .call(&qa, "qa.verdict", Site::verdict(&original, "passed"))
         .unwrap();
     let db = s.connection();
-    let drop_v6 = "ALTER TABLE connections DROP COLUMN permalink;
+    let drop_v6 = "DROP VIEW psina_owners; DROP VIEW psina_policy;
+                   DROP TRIGGER psina_rotate_assignment;
+                   DROP TRIGGER psina_release_assignment;
+                   DROP TRIGGER psina_agent_active;
+                   DROP TABLE psina_leases; DROP TABLE psina_lease_grants;
+                   DROP TABLE psina_pilot; DROP TABLE psina_logins;
+                   DROP TABLE psina_links; DROP TABLE psina_state;
+                   ALTER TABLE users DROP COLUMN active;
+                   ALTER TABLE connections DROP COLUMN permalink;
                    DROP TABLE qa_reports; DROP TABLE release_approvals;";
     db.execute_batch(&format!("{drop_v6} PRAGMA user_version=5;"))
         .unwrap();

@@ -7,6 +7,7 @@ mod knowledge_transport;
 mod local;
 mod maintenance;
 mod mcp;
+mod psina;
 mod update;
 use clap::Parser;
 use potask_ops::{Fault, envelope, operation};

@@ -129,6 +129,9 @@ fn names(root: &Path) -> Result<BTreeSet<String>> {
 fn check_portable(db: &Connection) -> Result<()> {
     let residual: bool = db.query_row(
         "SELECT EXISTS(SELECT 1 FROM sessions) OR EXISTS(SELECT 1 FROM invitations)
+        OR EXISTS(SELECT 1 FROM psina_logins) OR EXISTS(SELECT 1 FROM psina_links)
+        OR EXISTS(SELECT 1 FROM psina_pilot) OR EXISTS(SELECT 1 FROM psina_lease_grants WHERE revoked=0)
+        OR NOT EXISTS(SELECT 1 FROM psina_state WHERE installation IS NULL AND mode='standalone')
         OR EXISTS(SELECT 1 FROM users WHERE password_hash IS NOT NULL)
         OR EXISTS(SELECT 1 FROM page_secret) OR EXISTS(SELECT 1 FROM adapter_keys)
         OR EXISTS(SELECT 1 FROM sqlite_schema WHERE name IN ('knowledge_bindings','knowledge_receipts','knowledge_attempts','knowledge_state'))
