@@ -64,9 +64,17 @@ jobs:
         run: |
           node tests/knowledge-pair.mjs "target/debug/potask$EXE" \
             "target/sharilla/target/debug/sharilla$EXE" target/t147.json --browser ${{ inputs.l2 && '--l2' || '' }}
+      - name: Stop the bridge before L2 submission and restore only the tracker
+        if: inputs.l2
+        shell: bash
+        run: |
+          node tests/knowledge-pair.mjs "target/debug/potask$EXE" \
+            "target/sharilla/target/debug/sharilla$EXE" target/interrupted.json --interrupted
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: m16-pair-${{ runner.os }}-x64
-          path: target/t147.json
+          path: |
+            target/t147.json
+            target/interrupted.json
           if-no-files-found: error

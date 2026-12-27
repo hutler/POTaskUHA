@@ -12,9 +12,12 @@ import { withPages } from './sharilla-stand.mjs'
 import { markers, verifyBrowserCache, verifyIsolation } from './knowledge-isolation.mjs'
 
 const [potask, sharilla, output, ...options] = process.argv.slice(2)
-const l2 = options.includes('--l2')
-assert(potask && sharilla && output && !existsSync(output) && options.every(v => ['--browser', '--l2'].includes(v)),
-  'node tests/knowledge-pair.mjs POTASK SHARILLA NEW.json [--browser] [--l2]')
+const drill = options.includes('--interrupted')
+const l2 = drill || options.includes('--l2')
+assert(potask && sharilla && output && !existsSync(output) && (drill
+  ? options.every(v => ['--interrupted', '--manual-stop'].includes(v))
+  : options.every(v => ['--browser', '--l2'].includes(v))),
+  'node tests/knowledge-pair.mjs POTASK SHARILLA NEW.json [--browser --l2 | --interrupted [--manual-stop]]')
 const denied = { fail: 'not_found' }
 const identify = path => ({
   version: execFileSync(resolve(path), ['--version'], { encoding: 'utf8', windowsHide: true, timeout: 10000 }).trim(),
@@ -70,6 +73,9 @@ async function run({ owner, editor, p, base }, front) {
   const bridge = await configure(p.id, web)
   const list = () => get(links, editor.token)
   const binary = resolve(sharilla)
+  const backup = join(temp, 'snapshot')
+  const settings = join(bridge, 'bridge.json')
+  const trackerSettings = JSON.parse(readFileSync(join(root, 'sharilla.json')))
   let current, activeLink, authorPassword
   await withPages(binary, async ({ page, port, changePage, localRequest }) => {
     const api = (...args) => request(localRequest, ...args)
@@ -133,6 +139,16 @@ async function run({ owner, editor, p, base }, front) {
       return result.link_id
     }
     const id = await pin()
+    if (drill) {
+      const issuer = await member('issuer', 'Review', 'editor')
+      await admin({ action: 'membership', login: 'issuer', team: 'QA', add: true })
+      await pair({ token: owner }, issuer)
+      checks.pairs++
+      const { interrupt } = await import('./knowledge-interrupted.mjs')
+      checks.interrupted = await interrupt({ link: id, issuer, reviewer: a, localRequest, rpc,
+        page, task, p, owner, base, card, links, backup, restore, manual: options.includes('--manual-stop') })
+      return
+    }
     const live = await pin('live')
     current = await changePage()
     assert.equal(current.revision, 2)
@@ -207,10 +223,10 @@ async function run({ owner, editor, p, base }, front) {
       checks.decisions = await verifyDecisions({ localRequest, rpc, api, issuer, reviewer: a, base, p, owner, editor })
     }
   }, { bridge, privatePage: markers })
+  if (drill) return
   await get(links, editor.token, { fail: 'source_unavailable', status: 503 })
   assert((await get(base + '/board', editor.token)).items.some(item => item.id === task.id))
   await post(card + '/comments', editor.token, { body: 'Offline comment' })
-  const backup = join(temp, 'snapshot')
   const author = async localRequest => {
     const session = (await request(localRequest, '/auth/local',
       { login: 'writer1', password: authorPassword }, null)).session
@@ -243,7 +259,7 @@ async function run({ owner, editor, p, base }, front) {
     cli([...local(restored), 'recovery', 'resume'], { cert_pem_sha256: restoredState.cert_pem_sha256 })
     cpSync(join(root, 'sharilla'), join(restored, 'sharilla'), { recursive: true })
     config(join(restored, 'sharilla.json'), {
-      ...JSON.parse(readFileSync(join(root, 'sharilla.json'))), epoch: 'restored', installation_id: installation,
+      ...trackerSettings, epoch: 'restored', installation_id: installation,
     })
     await startServer(restored)
     return token
@@ -285,7 +301,6 @@ async function run({ owner, editor, p, base }, front) {
   // visible keys and even the disposable TLS pins deliberately collide.
   await stopChild(server)
   const other = await restore('tide-copy')
-  const settings = join(bridge, 'bridge.json')
   const peer = JSON.parse(readFileSync(settings))
   writeFileSync(settings, JSON.stringify({ ...peer, peer_id: 'tide-copy' }))
   await withPages(binary, async ({ localRequest }) => {
@@ -315,4 +330,5 @@ try {
   writeFileSync(output, JSON.stringify(report, null, 2) + '\n', { flag: 'wx' })
 }
 assert(report.passed)
-console.log('T147 OK: two real services, exact revision, isolation, replay, revocation and restart')
+console.log(drill ? '16.6 OK: interrupted draft, stop and restore' :
+  'T147 OK: two real services, exact revision, isolation, replay, revocation and restart')
