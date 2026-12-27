@@ -103,10 +103,14 @@ fn sanitize(root: &Path) -> Result<()> {
         UPDATE connections SET generation=generation+1,lease_until=0;
         DELETE FROM sessions;
         DELETE FROM invitations;
+        DELETE FROM psina_pilot;
+        DELETE FROM psina_links;
+        UPDATE psina_state SET installation=NULL,mode='standalone';
+        UPDATE psina_lease_grants SET revoked=1;
         DELETE FROM adapter_keys;
         DELETE FROM extension_plans;
         DELETE FROM page_secret;
-        UPDATE users SET password_hash=NULL;
+        UPDATE users SET password_hash=NULL,active=0 WHERE password_hash IS NOT NULL;
         COMMIT;
         VACUUM;",
     )?;
@@ -284,7 +288,7 @@ pub fn renew_owner(root: &Path, username: &str, activation: &str) -> Result<Valu
         return Err(Error::forbidden());
     }
     let (id,canonical)=tx.query_row(
-        "SELECT id,username FROM users u WHERE lookup=? AND owner_id IS NULL AND password_hash IS NULL
+        "SELECT id,username FROM users u WHERE lookup=? AND owner_id IS NULL AND password_hash IS NULL AND active=0
          AND (admin=1 OR EXISTS(SELECT 1 FROM members WHERE user_id=u.id AND role='owner'))",
         [username.trim().to_lowercase()],|r|Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?)))
         .optional()?.ok_or_else(Error::forbidden)?;
@@ -299,7 +303,9 @@ pub fn resume(root: &Path) -> Result<Value> {
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
     if paused(root)? {
         if !tx
-            .prepare("SELECT 1 FROM users WHERE admin=1 AND password_hash IS NOT NULL")?
+            .prepare(
+                "SELECT 1 FROM users WHERE admin=1 AND active=1 AND password_hash IS NOT NULL",
+            )?
             .exists([])?
         {
             return Err(pending());

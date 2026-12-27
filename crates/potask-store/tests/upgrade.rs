@@ -13,7 +13,7 @@ fn legacy() -> (TempDir, Connection) {
     let dir = tempfile::tempdir().unwrap();
     let db = Connection::open(dir.path().join("potask.db")).unwrap();
     db.execute_batch(include_str!("../src/v1.sql")).unwrap();
-    db.execute_batch("INSERT INTO users (id,username,lookup,admin) VALUES ('alice','Alice','alice',1);
+    db.execute_batch("INSERT INTO users (id,username,lookup,admin,password_hash) VALUES ('alice','Alice','alice',1,'fixture');
         INSERT INTO projects(id,key,name,next_num) VALUES ('p','SEA','Sea',2);
         INSERT INTO members(project,user_id,role) VALUES('p','alice','owner');
         INSERT INTO tasks(id,project,key,number,kind,status,revision,archived,fields)

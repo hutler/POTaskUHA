@@ -55,14 +55,15 @@ pub(super) fn session(db: &Connection, op: &str, token: &str, input: &Value) -> 
                 .to_string();
             let (id, canonical) = if let Some(id) = pending {
                 let canonical = db.query_row(
-                    "UPDATE users SET password_hash=? WHERE id=? AND lookup=? AND password_hash IS NULL RETURNING username",
+                    "UPDATE users SET password_hash=?,active=1 WHERE id=? AND lookup=?
+                     AND active=0 AND owner_id IS NULL AND password_hash IS NULL RETURNING username",
                     params![hash,id,lookup], |r|r.get::<_,String>(0)
                 ).optional()?.ok_or_else(Error::auth)?;
                 (id, canonical)
             } else {
                 let id = uid();
                 db.execute(
-                    "INSERT INTO users(id,username,lookup,password_hash,admin) VALUES(?,?,?,?,1)",
+                    "INSERT INTO users(id,username,lookup,password_hash,admin,active) VALUES(?,?,?,?,1,1)",
                     params![id, username, lookup, hash],
                 )?;
                 (id, username.to_owned())
@@ -72,7 +73,8 @@ pub(super) fn session(db: &Connection, op: &str, token: &str, input: &Value) -> 
         }
         "auth.login" => {
             let (id,canonical,hash)=db.query_row(
-                "SELECT id,username,password_hash FROM users WHERE lookup=? AND password_hash IS NOT NULL",
+                "SELECT u.id,u.username,u.password_hash FROM users u JOIN psina_policy p ON p.id=u.id
+                 WHERE u.lookup=? AND p.active=1 AND p.managed=0 AND p.local_login=1",
                 [lookup],
                 |r|Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?,r.get::<_,String>(2)?))
             ).optional()?.ok_or_else(Error::auth)?;
@@ -84,11 +86,23 @@ pub(super) fn session(db: &Connection, op: &str, token: &str, input: &Value) -> 
         }
         _ => return Err(Error::missing()),
     };
+    // Activation in a managed installation must also go through PSina.
+    // A denied activation rolls the invitation and password change back.
+    if !db
+        .prepare("SELECT 1 FROM psina_policy WHERE id=? AND active=1 AND managed=0")?
+        .exists([&user])?
+    {
+        return Err(Error::auth());
+    }
     let bearer = secret();
     db.execute("DELETE FROM sessions WHERE expires<=?", [now()])?;
     db.execute(
         "INSERT INTO sessions(digest,user_id,expires) VALUES(?,?,?)",
         params![digest(&bearer), user, now() + 43200],
+    )?;
+    db.execute(
+        "INSERT INTO psina_logins(digest,issued) VALUES(?,?)",
+        params![digest(&bearer), now()],
     )?;
     db.execute(
         "INSERT INTO audit(actor,action,request_id,created_at,details) VALUES(?,?,?,?,'{}')",
@@ -149,7 +163,10 @@ pub(super) fn authenticate(db: &Connection, token: &str, project: &str) -> Resul
     let mut a = db
         .query_row(
             "SELECT u.id,u.username,u.owner_id,u.admin,s.project,coalesce(s.scopes,'[]')
-         FROM sessions s JOIN users u ON s.user_id=u.id WHERE s.digest=? AND s.expires>?",
+         FROM sessions s JOIN users u ON s.user_id=u.id
+         JOIN psina_policy p ON p.id=coalesce(u.owner_id,u.id)
+         WHERE s.digest=? AND s.expires>? AND u.active=1 AND p.active=1 AND p.managed=0
+         AND p.local_login=1",
             params![digest(token), now()],
             |r| {
                 Ok(Actor {
@@ -197,10 +214,13 @@ fn member_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Value> {
 }
 
 fn last_owner(ctx: &Request, id: &str) -> Result<()> {
-    // An unredeemed invitation does not keep a project administrable.
+    // Protect both the current login path and the standalone recovery path.
     let last: bool = ctx.db.query_row(
-        "SELECT count(*)=1 AND max(m.user_id)=? FROM members m JOIN users u ON u.id=m.user_id
-         WHERE m.project=? AND m.role='owner' AND u.password_hash IS NOT NULL",
+        "SELECT EXISTS(SELECT 1 FROM psina_owners o WHERE o.user_id=? AND o.project=? AND (
+           (o.available AND NOT EXISTS(SELECT 1 FROM psina_owners n WHERE n.project=o.project
+             AND n.user_id<>o.user_id AND n.available)) OR
+           (o.local_login AND NOT EXISTS(SELECT 1 FROM psina_owners n WHERE n.project=o.project
+             AND n.user_id<>o.user_id AND n.local_login))))",
         params![id, ctx.project],
         |r| r.get(0),
     )?;
@@ -330,7 +350,7 @@ pub(super) fn execute(ctx: &Request) -> Result<Value> {
                 "DELETE FROM invitations WHERE project=? AND user_id=?",
                 params![p, id],
             )?;
-            db.execute("DELETE FROM users WHERE id=? AND password_hash IS NULL AND owner_id IS NULL AND NOT EXISTS(SELECT 1 FROM members WHERE user_id=?)",params![id,id])?;
+            db.execute("DELETE FROM users WHERE id=? AND active=0 AND owner_id IS NULL AND NOT EXISTS(SELECT 1 FROM members WHERE user_id=?)",params![id,id])?;
             json!({"ok":true})
         }
         "agent.create" => create_agent(ctx)?,
@@ -383,7 +403,7 @@ fn add_member(ctx: &Request) -> Result<Value> {
     let lookup = username.to_lowercase();
     let existing = db
         .query_row(
-            "SELECT id,password_hash IS NULL FROM users WHERE lookup=? AND owner_id IS NULL",
+            "SELECT id,active=0 FROM users WHERE lookup=? AND owner_id IS NULL",
             [&lookup],
             |r| Ok((r.get::<_, String>(0)?, r.get::<_, bool>(1)?)),
         )

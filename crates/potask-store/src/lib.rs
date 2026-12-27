@@ -13,6 +13,10 @@ mod imports;
 mod knowledge;
 mod permalinks;
 mod planning;
+mod psina;
+mod psina_identity;
+mod psina_lease;
+mod psina_scope;
 mod quality;
 mod release;
 mod reports;
@@ -32,7 +36,7 @@ use std::{
 };
 use uuid::Uuid;
 
-pub const SCHEMA_VERSION: i64 = 6;
+pub const SCHEMA_VERSION: i64 = 7;
 
 #[derive(Clone)]
 pub struct Store {
@@ -115,6 +119,11 @@ fn migrate_release(db: &Connection) -> Result<()> {
     db.execute_batch(include_str!("release.sql"))?;
     db.execute_batch(include_str!("reports.sql"))?;
     db.execute_batch("ALTER TABLE connections ADD COLUMN permalink TEXT")?;
+    migrate_psina(db)
+}
+fn migrate_psina(db: &Connection) -> Result<()> {
+    db.execute_batch(include_str!("psina.sql"))?;
+    db.execute_batch(include_str!("psina_lease.sql"))?;
     db.pragma_update(None, "user_version", SCHEMA_VERSION)?;
     Ok(())
 }
@@ -204,6 +213,8 @@ impl Store {
             migrate_checks(&tx)?;
         } else if v == 5 {
             migrate_release(&tx)?;
+        } else if v == 6 {
+            migrate_psina(&tx)?;
         } else if v != SCHEMA_VERSION {
             return Err(Error::new(
                 "unsupported_version",

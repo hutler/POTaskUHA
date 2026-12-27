@@ -18,6 +18,15 @@ const yes=q=>({plan:q.plan,approval:q.sha256})
 function legacySchema(data,version){
   const db=new DatabaseSync(data)
   try{
+    // Remove the v7 views and triggers before restoring the v6 users layout.
+    for (const kind of ['trigger','view','table']) {
+      const entries=db.prepare("SELECT name FROM sqlite_schema WHERE type=? AND name GLOB 'psina_*' ORDER BY rowid DESC").all(kind)
+      for (const {name} of entries) {
+        assert.match(name,/^psina_[a-z0-9_]+$/)
+        db.exec('DROP '+kind+' '+name)
+      }
+    }
+    db.exec('ALTER TABLE users DROP COLUMN active')
     db.exec('ALTER TABLE connections DROP COLUMN permalink')
     const scripts=['reports','release']
     if(version===3)scripts.push('checks','extensions','imports')
@@ -35,7 +44,7 @@ function updater(installed){
   if(!process.argv[2]){
     copyFileSync(resolve('target/debug',name),candidate)
     const version=execFileSync(candidate,['--version'],{encoding:'utf8'}).trim().split(' ')[1]
-    writeFileSync(manifest,JSON.stringify({version,format:1,arch:'x86_64',os:win?'windows':'linux',schema:6,min_schema:1,
+    writeFileSync(manifest,JSON.stringify({version,format:1,arch:'x86_64',os:win?'windows':'linux',schema:7,min_schema:1,
       binary:{name,sha256:hash(candidate)},files:{[name]:hash(candidate)}}))
   }
   const command=(action,body,fail)=>{
@@ -93,7 +102,7 @@ await withProject(async ({base,owner},installed)=>{
   const updated=command('apply',yes(next))
   assert.equal(updated.status,'updated')
   assert.equal(hash(installed),hash(candidate))
-  assert.equal(check(),6)
+  assert.equal(check(),7)
   assert.equal(hash(join(updated.backup,name)),prior)
   assert.equal(command('apply',yes(next)).status,'unchanged')
   assert.equal(command('plan',input).status,'unchanged')
@@ -116,10 +125,10 @@ await withProject(async ({base,owner},installed)=>{
   assert.equal(check(),3)
   const retry=command('plan',input)
   assert.equal(command('apply',yes(retry)).status,'updated')
-  assert.equal(check(),6)
+  assert.equal(check(),7)
   await startServer()
   assert.equal((await get(base+'/tasks/'+task.id,owner)).title,task.title)
-  console.log('Update: verified binary, schema 3 to 6, rollback, interrupted switch recovery, retry and retained session OK')
+  console.log('Update: verified binary, schema 3 to 7, rollback, interrupted switch recovery, retry and retained session OK')
 },current)
 
 // A12. Regular CI reconstructs schema 5 in a stopped test database. The
@@ -195,7 +204,7 @@ await withProject(async ({base,owner,p},installed)=>{
   assert.equal(updated.status,'updated')
   assert.equal(hash(join(updated.backup,name)),before)
   assert.equal(command('apply',yes(upgrade)).status,'unchanged')
-  assert.equal(schema(),6)
+  assert.equal(schema(),7)
   assert.equal(hash(installed),hash(candidate))
   if(previous)assert.equal(hash(previous),before)
   assert.equal(versionOf(),execFileSync(candidate,['--version'],{encoding:'utf8'}).trim())
@@ -232,7 +241,7 @@ await withProject(async ({base,owner,p},installed)=>{
   await verifyR4()
   assert.equal((await get(path(pending)+'/qa/assist',qa)).report_count,1)
   assert.equal(row(await state()).approval.id,decision.id)
-  console.log('A12 synthetic Tide:',previous?'RC2 binary':'schema 5 fixture','to schema 6, r4 verdict, open cycle, CI replay and separate approval after restart OK')
+  console.log('A12 synthetic Tide:',previous?'RC2 binary':'schema 5 fixture','to schema 7, r4 verdict, open cycle, CI replay and separate approval after restart OK')
 
   // Deliver a new snapshot while the tracker is stopped. Change ordering
   // on the next delivery to force a new cursor, with the old r4 arriving last.
