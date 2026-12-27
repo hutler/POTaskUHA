@@ -1,0 +1,1041 @@
+{
+  "schema": 1,
+  "started": "2026-12-27T20:25:30.554Z",
+  "profile": {
+    "mode": "full",
+    "seed": 20261220,
+    "tasks": 50000,
+    "active": 500,
+    "sessions": 100,
+    "warmup": 300,
+    "seconds": 1800
+  },
+  "binary": {
+    "sha256": "41585901bed2dfd22a05dfb48be95977f24de8ff2cc3405106fd0e5ed965dc6a",
+    "version": "potask 1.0.0-rc.3"
+  },
+  "host": {
+    "os": "win32",
+    "release": "10.0.26100",
+    "arch": "x64",
+    "cpu": "AMD EPYC 7763 64-Core Processor",
+    "logicalCPUs": 4,
+    "ramBytes": 17174360064,
+    "cpuAllocation": "GitHub hosted",
+    "storage": "RUNNER_TEMP root D:\\, OS temp root C:\\, physical media unverified",
+    "fsType": "0x0",
+    "filesystem": "NTFS",
+    "node": "v24.24.0",
+    "clientSQLite": "3.54.1",
+    "browser": null,
+    "network": "loopback"
+  },
+  "fixture": {
+    "counts": {
+      "tasks": 50000,
+      "task_plan": 50000,
+      "plan_fts": 50000,
+      "comments": 100000,
+      "audit": 150000,
+      "members": 100,
+      "invitations": 100,
+      "active": 500
+    },
+    "sha256": "d6b61d029bbe3243c86c9961e8399a159485c1a673a24ce2e34df0f1b1f8dfd5",
+    "sqlite": {
+      "serverSynchronous": "FULL",
+      "serverBusyTimeoutMs": 5000,
+      "settingsSource": "potask-store connect, source defaults",
+      "user_version": 6,
+      "journal_mode": "wal",
+      "page_size": 4096
+    },
+    "dbBytes": 235913216,
+    "generationMs": 28091
+  },
+  "knowledge": {
+    "peer": "simulated-mtls",
+    "modes": {
+      "off": {
+        "profile": {
+          "mode": "full",
+          "seed": 20261220,
+          "tasks": 50000,
+          "active": 500,
+          "sessions": 100,
+          "warmup": 300,
+          "seconds": 1800
+        },
+        "fixture": {
+          "counts": {
+            "tasks": 50000,
+            "task_plan": 50000,
+            "plan_fts": 50000,
+            "comments": 100000,
+            "audit": 150000,
+            "members": 100,
+            "invitations": 100,
+            "active": 500
+          },
+          "sha256": "d6b61d029bbe3243c86c9961e8399a159485c1a673a24ce2e34df0f1b1f8dfd5",
+          "sqlite": {
+            "serverSynchronous": "FULL",
+            "serverBusyTimeoutMs": 5000,
+            "settingsSource": "potask-store connect, source defaults",
+            "user_version": 6,
+            "journal_mode": "wal",
+            "page_size": 4096
+          },
+          "dbBytes": 235913216,
+          "generationMs": 28091
+        },
+        "host": {
+          "os": "win32",
+          "release": "10.0.26100",
+          "arch": "x64",
+          "cpu": "AMD EPYC 7763 64-Core Processor",
+          "logicalCPUs": 4,
+          "ramBytes": 17174360064,
+          "cpuAllocation": "GitHub hosted",
+          "storage": "RUNNER_TEMP root D:\\, OS temp root C:\\, physical media unverified",
+          "fsType": "0x0",
+          "filesystem": "NTFS",
+          "node": "v24.24.0",
+          "clientSQLite": "3.54.1",
+          "browser": null,
+          "network": "loopback",
+          "tcpConnectMs": {
+            "n": 12,
+            "p50": 0.397,
+            "p95": 0.567,
+            "p99": 0.567,
+            "max": 0.567
+          }
+        },
+        "resources": {
+          "beforeBytes": 245360520,
+          "peakDbBytes": 294965512,
+          "rssSamples": 71,
+          "peakRssBytes": 35860480,
+          "lastRssBytes": 22200320,
+          "afterBytes": 294965512
+        },
+        "windows": [
+          {
+            "phase": "warmup",
+            "from": 0,
+            "until": 60,
+            "dispatched": 2400,
+            "completedAtBoundary": 2400,
+            "errorsAtBoundary": 0,
+            "inflight": 0,
+            "dbBytes": 248698184,
+            "boardP95Ms": 19.158,
+            "writeP95Ms": 2.901,
+            "queueP95Ms": 0
+          },
+          {
+            "phase": "warmup",
+            "from": 60,
+            "until": 120,
+            "dispatched": 2400,
+            "completedAtBoundary": 2400,
+            "errorsAtBoundary": 0,
+            "inflight": 0,
+            "dbBytes": 249824584,
+            "boardP95Ms": 17.986,
+            "writeP95Ms": 2.705,
+            "queueP95Ms": 0
+          },
+          {
+            "phase": "warmup",
+            "from": 120,
+            "until": 180,
+            "dispatched": 2400,
+            "completedAtBoundary": 2400,
+            "errorsAtBoundary": 0,
+            "inflight": 0,
+            "dbBytes": 250901832,
+            "boardP95Ms": 17.917,
+            "writeP95Ms": 2.842,
+            "queueP95Ms": 0
+          },
+          {
+            "phase": "warmup",
+            "from": 180,
+            "until": 240,
+            "dispatched": 2400,
+            "completedAtBoundary": 2400,
+            "errorsAtBoundary": 0,
+            "inflight": 0,
+            "dbBytes": 251905352,
+            "boardP95Ms": 18.372,
+            "writeP95Ms": 3.024,
+            "queueP95Ms": 0
+          },
+          {
+            "phase": "warmup",
+            "from": 240,
+            "until": 300,
+            "dispatched": 2400,
+            "completedAtBoundary": 2400,
+            "errorsAtBoundary": 0,
+            "inflight": 0,
+            "dbBytes": 254136872,
+            "boardP95Ms": 13.195,
+            "writeP95Ms": 3.103,
+            "queueP95Ms": 0
+          },
+          {
+            "phase": "measured",
+            "from": 300,
+            "until": 360,
+            "dispatched": 2400,
+            "completedAtBoundary": 2400,
+            "errorsAtBoundary": 0,
+            "inflight": 0,
+            "dbBytes": 255128104,
+            "boardP95Ms": 13.766,
+            "writeP95Ms": 3.312,
+            "queueP95Ms": 0
+          },
+          {
+            "phase": "measured",
+            "from": 360,
+            "until": 420,
+            "dispatched": 2400,
+            "completedAtBoundary": 2400,
+            "errorsAtBoundary": 0,
+            "inflight": 0,
+            "dbBytes": 256098856,
+            "boardP95Ms": 12.935,
+            "writeP95Ms": 2.995,
+            "queueP95Ms": 0
+          },
+          {
+            "phase": "measured",
+            "from": 420,
+            "until": 480,
+            "dispatched": 2400,
+            "completedAtBoundary": 2400,
+            "errorsAtBoundary": 0,
+            "inflight": 0,
+            "dbBytes": 267282896,
+            "boardP95Ms": 12.965,
+            "writeP95Ms": 3.301,
+            "queueP95Ms": 0
+          },
+          {
+            "phase": "measured",
+            "from": 480,
+            "until": 540,
+            "dispatched": 2400,
+            "completedAtBoundary": 2400,
+            "errorsAtBoundary": 0,
+            "inflight": 0,
+            "dbBytes": 270643464,
+            "boardP95Ms": 13.003,
+            "writeP95Ms": 3.248,
+            "queueP95Ms": 0
+          },
+          {
+            "phase": "measured",
+            "from": 540,
+            "until": 600,
+            "dispatched": 2400,
+            "completedAtBoundary": 2400,
+            "errorsAtBoundary": 0,
+            "inflight": 0,
+            "dbBytes": 271560968,
+            "boardP95Ms": 13.329,
+            "writeP95Ms": 3.488,
+            "queueP95Ms": 0
+          },
+          {
+            "phase": "measured",
+            "from": 600,
+            "until": 660,
+            "dispatched": 2400,
+            "completedAtBoundary": 2400,
+            "errorsAtBoundary": 0,
+            "inflight": 0,
+            "dbBytes": 272515336,
+            "boardP95Ms": 13.034,
+            "writeP95Ms": 3.072,
+            "queueP95Ms": 0
+          },
+          {
+            "phase": "measured",
+            "from": 660,
+            "until": 720,
+            "dispatched": 2400,
+            "completedAtBoundary": 2400,
+            "errorsAtBoundary": 0,
+            "inflight": 0,
+            "dbBytes": 273432840,
+            "boardP95Ms": 13.272,
+            "writeP95Ms": 2.968,
+            "queueP95Ms": 0
+          },
+          {
+            "phase": "measured",
+            "from": 720,
+            "until": 780,
+            "dispatched": 2400,
+            "completedAtBoundary": 2400,
+            "errorsAtBoundary": 0,
+            "inflight": 0,
+            "dbBytes": 274350344,
+            "boardP95Ms": 13.157,
+            "writeP95Ms": 2.791,
+            "queueP95Ms": 0
+          },
+          {
+            "phase": "measured",
+            "from": 780,
+            "until": 840,
+            "dispatched": 2400,
+            "completedAtBoundary": 2400,
+            "errorsAtBoundary": 0,
+            "inflight": 0,
+            "dbBytes": 275304712,
+            "boardP95Ms": 12.981,
+            "writeP95Ms": 3.491,
+            "queueP95Ms": 0
+          },
+          {
+            "phase": "measured",
+            "from": 840,
+            "until": 900,
+            "dispatched": 2400,
+            "completedAtBoundary": 2400,
+            "errorsAtBoundary": 0,
+            "inflight": 0,
+            "dbBytes": 276246792,
+            "boardP95Ms": 13.047,
+            "writeP95Ms": 3.067,
+            "queueP95Ms": 0
+          },
+          {
+            "phase": "measured",
+            "from": 900,
+            "until": 960,
+            "dispatched": 2400,
+            "completedAtBoundary": 2400,
+            "errorsAtBoundary": 0,
+            "inflight": 0,
+            "dbBytes": 277180680,
+            "boardP95Ms": 12.898,
+            "writeP95Ms": 2.952,
+            "queueP95Ms": 0
+          },
+          {
+            "phase": "measured",
+            "from": 960,
+            "until": 1020,
+            "dispatched": 2400,
+            "completedAtBoundary": 2400,
+            "errorsAtBoundary": 0,
+            "inflight": 0,
+            "dbBytes": 278081800,
+            "boardP95Ms": 12.926,
+            "writeP95Ms": 3.072,
+            "queueP95Ms": 0
+          },
+          {
+            "phase": "measured",
+            "from": 1020,
+            "until": 1080,
+            "dispatched": 2400,
+            "completedAtBoundary": 2400,
+            "errorsAtBoundary": 0,
+            "inflight": 0,
+            "dbBytes": 279015688,
+            "boardP95Ms": 13.227,
+            "writeP95Ms": 2.963,
+            "queueP95Ms": 0
+          },
+          {
+            "phase": "measured",
+            "from": 1080,
+            "until": 1140,
+            "dispatched": 2400,
+            "completedAtBoundary": 2400,
+            "errorsAtBoundary": 0,
+            "inflight": 0,
+            "dbBytes": 279965960,
+            "boardP95Ms": 13.364,
+            "writeP95Ms": 3.028,
+            "queueP95Ms": 0
+          },
+          {
+            "phase": "measured",
+            "from": 1140,
+            "until": 1200,
+            "dispatched": 2400,
+            "completedAtBoundary": 2400,
+            "errorsAtBoundary": 0,
+            "inflight": 0,
+            "dbBytes": 280895752,
+            "boardP95Ms": 12.902,
+            "writeP95Ms": 2.856,
+            "queueP95Ms": 0
+          },
+          {
+            "phase": "measured",
+            "from": 1200,
+            "until": 1260,
+            "dispatched": 2400,
+            "completedAtBoundary": 2400,
+            "errorsAtBoundary": 0,
+            "inflight": 0,
+            "dbBytes": 281780488,
+            "boardP95Ms": 12.89,
+            "writeP95Ms": 3.327,
+            "queueP95Ms": 0
+          },
+          {
+            "phase": "measured",
+            "from": 1260,
+            "until": 1320,
+            "dispatched": 2400,
+            "completedAtBoundary": 2400,
+            "errorsAtBoundary": 0,
+            "inflight": 0,
+            "dbBytes": 282747144,
+            "boardP95Ms": 13.021,
+            "writeP95Ms": 3.027,
+            "queueP95Ms": 0
+          },
+          {
+            "phase": "measured",
+            "from": 1320,
+            "until": 1380,
+            "dispatched": 2400,
+            "completedAtBoundary": 2400,
+            "errorsAtBoundary": 0,
+            "inflight": 0,
+            "dbBytes": 283721992,
+            "boardP95Ms": 12.643,
+            "writeP95Ms": 3.002,
+            "queueP95Ms": 0
+          },
+          {
+            "phase": "measured",
+            "from": 1380,
+            "until": 1440,
+            "dispatched": 2400,
+            "completedAtBoundary": 2400,
+            "errorsAtBoundary": 0,
+            "inflight": 0,
+            "dbBytes": 284659976,
+            "boardP95Ms": 12.996,
+            "writeP95Ms": 3.019,
+            "queueP95Ms": 0
+          },
+          {
+            "phase": "measured",
+            "from": 1440,
+            "until": 1500,
+            "dispatched": 2400,
+            "completedAtBoundary": 2400,
+            "errorsAtBoundary": 0,
+            "inflight": 0,
+            "dbBytes": 285540616,
+            "boardP95Ms": 12.949,
+            "writeP95Ms": 3.254,
+            "queueP95Ms": 0
+          },
+          {
+            "phase": "measured",
+            "from": 1500,
+            "until": 1560,
+            "dispatched": 2400,
+            "completedAtBoundary": 2400,
+            "errorsAtBoundary": 0,
+            "inflight": 0,
+            "dbBytes": 286503176,
+            "boardP95Ms": 13.198,
+            "writeP95Ms": 2.982,
+            "queueP95Ms": 0
+          },
+          {
+            "phase": "measured",
+            "from": 1560,
+            "until": 1620,
+            "dispatched": 2400,
+            "completedAtBoundary": 2400,
+            "errorsAtBoundary": 0,
+            "inflight": 0,
+            "dbBytes": 287469832,
+            "boardP95Ms": 17.208,
+            "writeP95Ms": 2.957,
+            "queueP95Ms": 0
+          },
+          {
+            "phase": "measured",
+            "from": 1620,
+            "until": 1680,
+            "dispatched": 2400,
+            "completedAtBoundary": 2400,
+            "errorsAtBoundary": 0,
+            "inflight": 0,
+            "dbBytes": 288420104,
+            "boardP95Ms": 18.122,
+            "writeP95Ms": 2.961,
+            "queueP95Ms": 0
+          },
+          {
+            "phase": "measured",
+            "from": 1680,
+            "until": 1740,
+            "dispatched": 2400,
+            "completedAtBoundary": 2400,
+            "errorsAtBoundary": 0,
+            "inflight": 0,
+            "dbBytes": 289362184,
+            "boardP95Ms": 18.065,
+            "writeP95Ms": 2.859,
+            "queueP95Ms": 0
+          },
+          {
+            "phase": "measured",
+            "from": 1740,
+            "until": 1800,
+            "dispatched": 2400,
+            "completedAtBoundary": 2400,
+            "errorsAtBoundary": 0,
+            "inflight": 0,
+            "dbBytes": 290320648,
+            "boardP95Ms": 17.995,
+            "writeP95Ms": 2.767,
+            "queueP95Ms": 0
+          },
+          {
+            "phase": "measured",
+            "from": 1800,
+            "until": 1860,
+            "dispatched": 2400,
+            "completedAtBoundary": 2400,
+            "errorsAtBoundary": 0,
+            "inflight": 0,
+            "dbBytes": 291258632,
+            "boardP95Ms": 17.927,
+            "writeP95Ms": 2.982,
+            "queueP95Ms": 0
+          },
+          {
+            "phase": "measured",
+            "from": 1860,
+            "until": 1920,
+            "dispatched": 2400,
+            "completedAtBoundary": 2400,
+            "errorsAtBoundary": 0,
+            "inflight": 0,
+            "dbBytes": 292184328,
+            "boardP95Ms": 17.97,
+            "writeP95Ms": 2.879,
+            "queueP95Ms": 0
+          },
+          {
+            "phase": "measured",
+            "from": 1920,
+            "until": 1980,
+            "dispatched": 2400,
+            "completedAtBoundary": 2400,
+            "errorsAtBoundary": 0,
+            "inflight": 0,
+            "dbBytes": 293146888,
+            "boardP95Ms": 17.812,
+            "writeP95Ms": 2.85,
+            "queueP95Ms": 0
+          },
+          {
+            "phase": "measured",
+            "from": 1980,
+            "until": 2040,
+            "dispatched": 2400,
+            "completedAtBoundary": 2400,
+            "errorsAtBoundary": 0,
+            "inflight": 0,
+            "dbBytes": 294080776,
+            "boardP95Ms": 18.117,
+            "writeP95Ms": 2.922,
+            "queueP95Ms": 0
+          },
+          {
+            "phase": "measured",
+            "from": 2040,
+            "until": 2100,
+            "dispatched": 2400,
+            "completedAtBoundary": 2400,
+            "errorsAtBoundary": 0,
+            "inflight": 0,
+            "dbBytes": 294965512,
+            "boardP95Ms": 17.921,
+            "writeP95Ms": 2.806,
+            "queueP95Ms": 0
+          }
+        ],
+        "measuredWallMs": 1800001.288,
+        "bridge": {
+          "list": {
+            "sent": 0,
+            "ok": 0,
+            "unavailable": 0,
+            "errors": 0,
+            "latencyMs": {
+              "n": 0,
+              "p50": null,
+              "p95": null,
+              "p99": null,
+              "max": null
+            },
+            "unavailableMs": {
+              "n": 0,
+              "p50": null,
+              "p95": null,
+              "p99": null,
+              "max": null
+            }
+          },
+          "open": {
+            "sent": 0,
+            "ok": 0,
+            "unavailable": 0,
+            "errors": 0,
+            "latencyMs": {
+              "n": 0,
+              "p50": null,
+              "p95": null,
+              "p99": null,
+              "max": null
+            },
+            "unavailableMs": {
+              "n": 0,
+              "p50": null,
+              "p95": null,
+              "p99": null,
+              "max": null
+            }
+          },
+          "calls": {
+            "capabilities": 0,
+            "links.list": 0,
+            "links.resolve": 0
+          },
+          "peak": 0,
+          "invalid": 0,
+          "active": 0,
+          "maxBytes": 0,
+          "boundSessions": 0,
+          "timeoutsMs": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          },
+          "unexpected": 0,
+          "target": 0,
+          "checks": {
+            "durations": true,
+            "sessions": true,
+            "results": true,
+            "traffic": true,
+            "listP95": true,
+            "timeout": true
+          }
+        },
+        "requestsSha256": "ceeaac9d965117f723480115983905daa1fae6fd481550c3918bd168b3b7cec0",
+        "warmup": {
+          "operations": {
+            "board": {
+              "target": 4500,
+              "sent": 4500,
+              "ok": 4500,
+              "errors": 0,
+              "okPerSec": 15,
+              "dispatchedInWindow": 4500,
+              "completedOnTime": 4500,
+              "latencyMs": {
+                "n": 4500,
+                "p50": 8.611,
+                "p95": 17.987,
+                "p99": 20.335,
+                "max": 276.897
+              }
+            },
+            "card": {
+              "target": 3000,
+              "sent": 3000,
+              "ok": 3000,
+              "errors": 0,
+              "okPerSec": 10,
+              "dispatchedInWindow": 3000,
+              "completedOnTime": 3000,
+              "latencyMs": {
+                "n": 3000,
+                "p50": 29.251,
+                "p95": 40.2,
+                "p99": 53.71,
+                "max": 386.971
+              }
+            },
+            "search": {
+              "target": 1500,
+              "sent": 1500,
+              "ok": 1500,
+              "errors": 0,
+              "okPerSec": 5,
+              "dispatchedInWindow": 1500,
+              "completedOnTime": 1500,
+              "latencyMs": {
+                "n": 1500,
+                "p50": 16.907,
+                "p95": 23.431,
+                "p99": 27.252,
+                "max": 197.765
+              }
+            },
+            "update": {
+              "target": 1800,
+              "sent": 1800,
+              "ok": 1800,
+              "errors": 0,
+              "okPerSec": 6,
+              "dispatchedInWindow": 1800,
+              "completedOnTime": 1800,
+              "latencyMs": {
+                "n": 1800,
+                "p50": 2.167,
+                "p95": 3.011,
+                "p99": 5.259,
+                "max": 131.738
+              }
+            },
+            "transition": {
+              "target": 600,
+              "sent": 600,
+              "ok": 600,
+              "errors": 0,
+              "okPerSec": 2,
+              "dispatchedInWindow": 600,
+              "completedOnTime": 600,
+              "latencyMs": {
+                "n": 600,
+                "p50": 2.05,
+                "p95": 2.656,
+                "p99": 5.183,
+                "max": 66.834
+              }
+            },
+            "comment": {
+              "target": 600,
+              "sent": 600,
+              "ok": 600,
+              "errors": 0,
+              "okPerSec": 2,
+              "dispatchedInWindow": 600,
+              "completedOnTime": 600,
+              "latencyMs": {
+                "n": 600,
+                "p50": 2.02,
+                "p95": 2.931,
+                "p99": 4.43,
+                "max": 20.537
+              }
+            }
+          },
+          "reads": {
+            "sent": 9000,
+            "ok": 9000,
+            "errors": 0,
+            "okPerSec": 30,
+            "dispatchedInWindow": 9000,
+            "completedOnTime": 9000,
+            "latencyMs": {
+              "n": 9000,
+              "p50": 16.229,
+              "p95": 37.831,
+              "p99": 44.305,
+              "max": 386.971
+            }
+          },
+          "writes": {
+            "sent": 3000,
+            "ok": 3000,
+            "errors": 0,
+            "okPerSec": 10,
+            "dispatchedInWindow": 3000,
+            "completedOnTime": 3000,
+            "latencyMs": {
+              "n": 3000,
+              "p50": 2.129,
+              "p95": 2.937,
+              "p99": 5.044,
+              "max": 131.738
+            }
+          },
+          "errors": {},
+          "elapsedSec": 300,
+          "writer": {
+            "queueMs": {
+              "n": 3000,
+              "p50": 0,
+              "p95": 0,
+              "p99": 0,
+              "max": 0.001
+            },
+            "heldMs": {
+              "n": 3000,
+              "p50": 1.531,
+              "p95": 2.237,
+              "p99": 4.163,
+              "max": 31.729
+            },
+            "busyPercent": 1.65
+          },
+          "dispatchDelayMs": {
+            "n": 12000,
+            "p50": 4.535,
+            "p95": 14.513,
+            "p99": 16.025,
+            "max": 81.118
+          },
+          "inflight": {
+            "n": 12000,
+            "p50": 1,
+            "p95": 2,
+            "p99": 2,
+            "max": 10
+          }
+        },
+        "measured": {
+          "operations": {
+            "board": {
+              "target": 27000,
+              "sent": 27000,
+              "ok": 27000,
+              "errors": 0,
+              "okPerSec": 15,
+              "dispatchedInWindow": 27000,
+              "completedOnTime": 27000,
+              "latencyMs": {
+                "n": 27000,
+                "p50": 8.127,
+                "p95": 15.426,
+                "p99": 18.516,
+                "max": 42.566
+              }
+            },
+            "card": {
+              "target": 18000,
+              "sent": 18000,
+              "ok": 18000,
+              "errors": 0,
+              "okPerSec": 10,
+              "dispatchedInWindow": 18000,
+              "completedOnTime": 18000,
+              "latencyMs": {
+                "n": 18000,
+                "p50": 29.696,
+                "p95": 38.659,
+                "p99": 46.823,
+                "max": 88.339
+              }
+            },
+            "search": {
+              "target": 9000,
+              "sent": 9000,
+              "ok": 9000,
+              "errors": 0,
+              "okPerSec": 5,
+              "dispatchedInWindow": 9000,
+              "completedOnTime": 9000,
+              "latencyMs": {
+                "n": 9000,
+                "p50": 19.321,
+                "p95": 24.488,
+                "p99": 28.269,
+                "max": 68.018
+              }
+            },
+            "update": {
+              "target": 10800,
+              "sent": 10800,
+              "ok": 10800,
+              "errors": 0,
+              "okPerSec": 6,
+              "dispatchedInWindow": 10800,
+              "completedOnTime": 10800,
+              "latencyMs": {
+                "n": 10800,
+                "p50": 2.146,
+                "p95": 3.11,
+                "p99": 5.277,
+                "max": 48.911
+              }
+            },
+            "transition": {
+              "target": 3600,
+              "sent": 3600,
+              "ok": 3600,
+              "errors": 0,
+              "okPerSec": 2,
+              "dispatchedInWindow": 3600,
+              "completedOnTime": 3600,
+              "latencyMs": {
+                "n": 3600,
+                "p50": 2.019,
+                "p95": 2.954,
+                "p99": 4.946,
+                "max": 31.903
+              }
+            },
+            "comment": {
+              "target": 3600,
+              "sent": 3600,
+              "ok": 3600,
+              "errors": 0,
+              "okPerSec": 2,
+              "dispatchedInWindow": 3600,
+              "completedOnTime": 3600,
+              "latencyMs": {
+                "n": 3600,
+                "p50": 2.019,
+                "p95": 2.831,
+                "p99": 5.148,
+                "max": 84.529
+              }
+            }
+          },
+          "reads": {
+            "sent": 54000,
+            "ok": 54000,
+            "errors": 0,
+            "okPerSec": 30,
+            "dispatchedInWindow": 54000,
+            "completedOnTime": 54000,
+            "latencyMs": {
+              "n": 54000,
+              "p50": 16.467,
+              "p95": 33.475,
+              "p99": 40.317,
+              "max": 88.339
+            }
+          },
+          "writes": {
+            "sent": 18000,
+            "ok": 18000,
+            "errors": 0,
+            "okPerSec": 10,
+            "dispatchedInWindow": 18000,
+            "completedOnTime": 18000,
+            "latencyMs": {
+              "n": 18000,
+              "p50": 2.099,
+              "p95": 3.028,
+              "p99": 5.191,
+              "max": 84.529
+            }
+          },
+          "errors": {},
+          "elapsedSec": 1800,
+          "writer": {
+            "queueMs": {
+              "n": 18000,
+              "p50": 0,
+              "p95": 0,
+              "p99": 0,
+              "max": 0.001
+            },
+            "heldMs": {
+              "n": 18000,
+              "p50": 1.535,
+              "p95": 2.34,
+              "p99": 4.253,
+              "max": 83.999
+            },
+            "busyPercent": 1.696
+          },
+          "dispatchDelayMs": {
+            "n": 72000,
+            "p50": 4.687,
+            "p95": 14.438,
+            "p99": 16.048,
+            "max": 25.525
+          },
+          "inflight": {
+            "n": 72000,
+            "p50": 1,
+            "p95": 2,
+            "p99": 2,
+            "max": 3
+          }
+        },
+        "plannedConflict": {
+          "sent": 1,
+          "status": 412,
+          "code": "revision_conflict",
+          "ms": 1.324
+        },
+        "audit": {
+          "requested": 21000,
+          "acknowledged": 21000,
+          "entries": 21000,
+          "duplicates": 0,
+          "unexpected": 0,
+          "missing": 0,
+          "committedWithoutAck": 0,
+          "wrongPayload": 0,
+          "wrongState": 0,
+          "wrongReceipt": 0,
+          "warmupMatched": 3000,
+          "measuredMatched": 18000,
+          "receipts": 21000,
+          "commentCount": 104200,
+          "expectedComments": 104200,
+          "integrity": true
+        },
+        "sse": {
+          "ready": 100,
+          "disconnects": 0,
+          "resync": 0,
+          "invalid": 0,
+          "duplicates": 0,
+          "gaps": 0,
+          "allReceived": 2100000,
+          "allExpected": 2100000,
+          "wrongEvent": 0,
+          "missing": 0,
+          "negativeLag": 6,
+          "expectedFromCommits": 2100000,
+          "measuredLagMs": {
+            "n": 1800000,
+            "p50": 98,
+            "p95": 189,
+            "p99": 194,
+            "max": 391
+          }
+        },
+        "checks": {
+          "profile": true,
+          "requests": true,
+          "plannedConflict": true,
+          "audit": true,
+          "sse": true,
+          "telemetry": true,
+          "boardP95": true,
+          "writeP95": true,
+          "noContinuousGrowth": true,
+          "passed": true
+        }
+      }
+    }
+  },
+  "checks": {
+    "passed": true
+  },
+  "finished": "2026-12-27T21:01:12.886Z"
+}

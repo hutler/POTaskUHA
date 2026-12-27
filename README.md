@@ -61,8 +61,9 @@ cargo build --locked --workspace
 | [Архитектура](docs/ARCHITECTURE.md) | Модули, хранилище, целостность, фоновые операции и восстановление |
 | [Контракты v1](docs/PROTOCOL.md) | HTTP, CLI, MCP, события, сверка сборок и перенос из Jira |
 | [Работа с агентами](docs/AGENTS-AI.md) | Поручения, предложения, установка, сопровождение и SDK |
-| [Интеграция с SHARillA](docs/SHARILLA.md) | [Локальная сверка M13](docs/ACCEPTANCE-M13.md) и [адаптер трекера M14](docs/KNOWLEDGE.md). Совместная приёмка связей ожидает поддержки моста в SHARillA |
-| [Правка по поручению M15](docs/KNOWLEDGE-ASSIGNMENTS.md) | [Пример SDK](docs/KNOWLEDGE-AGENT.md), проверка аренды и раздельное рассмотрение правки и комментария. Для работы нужен API черновиков SHARillA |
+| [Интеграция с SHARillA](docs/SHARILLA.md) | [Локальная сверка M13](docs/ACCEPTANCE-M13.md) и [адаптер трекера M14](docs/KNOWLEDGE.md). На Windows проверено создание связей из задачи и из статьи |
+| [Правка по поручению M15](docs/KNOWLEDGE-ASSIGNMENTS.md) | [Пример SDK](docs/KNOWLEDGE-AGENT.md), проверка аренды и независимые решения по правке и комментарию. Для L2 на Windows проверена SHARillA `65c3c3b` |
+| [Эксплуатация M16](docs/KNOWLEDGE-OPERATIONS.md) | Включение, восстановление, [нагрузочная проверка](docs/KNOWLEDGE-LOAD.md) и [протокол испытаний](docs/ACCEPTANCE-M16.md). Совместный допуск A16 пока не получен |
 
 План с номерами задач доступен в репозитории. Рабочая очередь Beads хранится отдельно. В среде разработки с подключённой базой её можно открыть через `bd ready --type task` и `bd show <id>`.
 

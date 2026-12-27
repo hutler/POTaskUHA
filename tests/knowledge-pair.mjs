@@ -6,7 +6,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { release } from 'node:os'
 import { join, resolve } from 'node:path'
-import { children, cli, freePort, get, guardSecret, local, post, root, server, startServer,
+import { children, cli, freePort, get, guardSecret, local, patch, post, root, server, startServer,
   stopChild, temp, withProject } from './e2e.mjs'
 import { withPages } from './sharilla-stand.mjs'
 import { markers, verifyBrowserCache, verifyIsolation } from './knowledge-isolation.mjs'
@@ -275,6 +275,11 @@ async function run({ owner, editor, p, base }, front) {
     assert.equal((await act('open', { link_id: activeLink, revision: 1 })).page_id, current.id)
     await checkComments(token)
     checks.restore = { oldSession: 401, oldBinding: 404, freshConsent: true, comments: 2 }
+    const archived = await patch(card, token, { archived: true }, (await get(card, token)).revision)
+    assert.equal(archived.archived, true)
+    await get(links, token, denied)
+    await act('open', { link_id: activeLink, revision: 1 }, 404)
+    checks.archivedDenied = true
   }, { bridge, existingPage: current })
   // Restore the same snapshot as another installation. All task/project IDs,
   // visible keys and even the disposable TLS pins deliberately collide.

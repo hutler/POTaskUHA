@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "scenario": "L2, A14, T155",
+  "os": "10.0.26300.0",
+  "arch": "AMD64",
+  "node": "v26.13.1",
+  "started": "2026-12-27T21:12:59.4225004+00:00",
+  "finished": "2026-12-27T21:13:45.6819569+00:00",
+  "elapsedMs": 46259.0,
+  "tracker": {
+    "commit": "ba5b42395e3d6aee26d1c7e5f2c3ed686ff10e62",
+    "sha256": "6b832455fb22e705fc714e54e709222f128c51504addbb459128311598f14e3b"
+  },
+  "sharilla": {
+    "commit": "65c3c3bf4e944b31902a44e34297e1f0f736edd2",
+    "sha256": "262096df9da5abcb58327b446e87ddb7c9a681e73fb5f930922efacf0c4d91e0"
+  },
+  "command": "node --test --test-name-pattern=\"^(L2|A14|T155)\" web/tests/potask.test.mjs",
+  "passed": 3,
+  "failure": 0,
+  "database": "SQLite"
+}
