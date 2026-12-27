@@ -1,0 +1,68 @@
+name: M16 real tracker and knowledge service
+on:
+  workflow_dispatch:
+    inputs:
+      sharilla_sha:
+        description: Full commit SHA of a compatible hutler/SHARillA build
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  pair:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    timeout-minutes: 30
+    env:
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      EXE: ${{ matrix.os == 'windows-latest' && '.exe' || '' }}
+      PEER_SHA: ${{ inputs.sharilla_sha }}
+    steps:
+      - name: Require an exact peer commit
+        shell: bash
+        run: '[[ "$PEER_SHA" =~ ^[0-9a-f]{40}$ ]]'
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: hutler/SHARillA
+          ref: ${{ env.PEER_SHA }}
+          path: target/sharilla
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: rustup default stable
+      - name: Build both services in isolated roots
+        shell: bash
+        run: |
+          set -eu
+          test "$(git -C target/sharilla rev-parse HEAD)" = "$PEER_SHA"
+          for root in . target/sharilla
+          do
+            (
+              cd "$root"
+              git rev-parse HEAD
+              npm ci --prefix web --no-audit --no-fund --ignore-scripts
+              npm run build --prefix web
+              cargo build --locked
+            )
+          done
+      - name: Exercise T147, access revocation and single-service recovery
+        shell: bash
+        run: |
+          node tests/knowledge-pair.mjs "target/debug/potask$EXE" \
+            "target/sharilla/target/debug/sharilla$EXE" target/t147.json --browser
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: m16-pair-${{ runner.os }}-x64
+          path: target/t147.json
+          if-no-files-found: error

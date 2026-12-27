@@ -465,7 +465,7 @@ async function withProject(test, previousBinary) {
 
 export {
   withProject, get, post, patch, del, api, send, cli, remote, tokenFile, mcp,
-  stopChild, startServer, children, server, address, ca, temp, root, cert, local,
+  stopChild, startServer, children, server, address, ca, temp, root, cert, local, freePort,
 }
 
 if (import.meta.main ?? resolve(process.argv[1] || '.') === import.meta.filename) {

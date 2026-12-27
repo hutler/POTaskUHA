@@ -45,13 +45,15 @@ function pagesRequest(port, path, key, method = 'GET', body) {
   }).then(([status, bytes]) => response(status, bytes))
 }
 
-export async function withPages(binary, test) {
+export async function withPages(binary, test, { bridge, existingPage, privatePage } = {}) {
   const key = randomBytes(32).toString('base64url')
   const env = { ...process.env, SHARILLA_OWNER_KEY: key }
   for (const name of Object.keys(env)) {
     if (/^SHARILLA_/i.test(name) && name !== 'SHARILLA_OWNER_KEY') delete env[name]
   }
-  const child = spawn(binary, ['--db', 'm01.db', '--port', '0'], {
+  const args = ['--db', 'm01.db', '--port', '0']
+  if (bridge) args.push('--potask', bridge)
+  const child = spawn(binary, args, {
     cwd: temp, env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
   })
   let logs = ''
@@ -83,20 +85,22 @@ export async function withPages(binary, test) {
     const health = await pagesRequest(port, '/healthz')
     assert(health.status === 200 && health.json.ready && health.json.psina === false,
       'Expected a standalone SHARillA server with PSina disabled')
+    if (bridge) assert.equal(health.json.potask, true)
     const save = async prior => {
       const path = '/api/v1/pages' + (prior ? '/' + prior.id : '')
       const result = await pagesRequest(port, path, key, prior ? 'PUT' : 'POST', {
         base_revision: prior?.revision ?? 0,
-        title: 'Проверка сохранений',
-        body: prior ? 'Сверить новую сборку' : 'Проверить загрузку у маяка',
+        title: prior ? 'Проверка сохранений' : (privatePage?.title ?? 'Проверка сохранений'),
+        body: prior ? 'Сверить новую сборку' : (privatePage?.body ?? 'Проверить загрузку у маяка'),
       })
       assert(result.status === 200 && result.json?.id && result.json.revision === (prior?.revision ?? 0) + 1,
         'Expected a new SHARillA page revision')
       return result.json
     }
-    let page = await save()
+    let page = existingPage || await save()
     return await test({
       page,
+      port,
       localRequest(path, { method = 'GET', body, session = key } = {}) {
         assert(/^\/(api\/v1\/|auth\/local$|bridge\/v1$)/.test(path))
         return pagesRequest(port, path, session, method, body)

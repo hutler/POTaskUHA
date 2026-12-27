@@ -1,4 +1,4 @@
-// T162. Real tracker surfaces, synthetic markers known only to the simulated page service.
+// T162. Real tracker surfaces, synthetic markers known only to the page service.
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { readdirSync, readFileSync } from 'node:fs'
@@ -34,7 +34,12 @@ export async function verifyBrowserCache(links, editor, viewer, calls) {
     assert.equal(allowed?.status, 200)
     assert.equal(allowed.cache, 'no-store')
     assert(allowed.body.data.items.some(item => item.title === markers.title))
-    const before = calls()
+    // With a real peer we cannot inspect its in-memory counters. In that case
+    // use same-origin resource timing to distinguish transfer from cache reuse.
+    const transfers = calls ?? (() => page.evaluate(path => performance
+      .getEntriesByName(new URL(path, location.href).href)
+      .filter(entry => entry.transferSize > 0).length, '/api/v1' + links))
+    const before = await transfers()
     await ctx.setOffline(true)
     assert.equal(await read() === null, true, 'Offline read reused the private projection')
     await signIn(viewer.token)
@@ -43,7 +48,7 @@ export async function verifyBrowserCache(links, editor, viewer, calls) {
     assert.equal(hidden?.status, 200)
     checkPrivate(hidden, 'browser after session change')
     assert.equal(hidden.body.data.items.length, 0)
-    assert(calls() > before, 'Browser did not request a fresh projection')
+    assert(await transfers() > before, 'Browser did not request a fresh projection')
     await ctx.close()
     console.log('T162 Chrome ' + browser.version() + ': offline and cross-session HTTP cache OK')
   } finally { await browser.close() }
