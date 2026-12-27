@@ -32,23 +32,24 @@ jobs:
       CARGO_PROFILE_DEV_DEBUG: '0'
       EXE: ${{ matrix.os == 'windows-latest' && '.exe' || '' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: 1722ef2a9f364280ceec6e40b30970c8818248b3
           path: target/rc3
           persist-credentials: false
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: hutler/SHARillA
           ref: 09de2b74082cfd0c0e0b7be5c011c2cf30682acb
           path: target/m06
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
+          package-manager-cache: false
       - run: rustup default stable
       - run: rustc -Vv
       - name: Build current tracker, RC3 and SHARillA M06 in separate roots
@@ -68,12 +69,12 @@ jobs:
       - name: Check restore, isolation, revocation and operation without the bridge
         shell: bash
         run: |
-          node scripts/knowledge-check.mjs "target/debug/potask$EXE" \
+          node scripts/ci-reports.mjs run scripts/knowledge-check.mjs "target/debug/potask$EXE" \
             "target/rc3/target/debug/potask$EXE" "target/m06/target/debug/sharilla$EXE" \
             target/m16-report --baseline-m06
-      - uses: actions/upload-artifact@v4
-        if: always()
+      - run: node scripts/ci-reports.mjs native
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: m16-baseline-${{ runner.os }}-x64
-          path: target/m16-report/*.json
+          path: target/ci-approved
           if-no-files-found: error

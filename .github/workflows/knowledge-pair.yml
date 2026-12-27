@@ -31,18 +31,19 @@ jobs:
       - name: Require an exact peer commit
         shell: bash
         run: '[[ "$PEER_SHA" =~ ^[0-9a-f]{40}$ ]]'
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: hutler/SHARillA
           ref: ${{ env.PEER_SHA }}
           path: target/sharilla
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
+          package-manager-cache: false
       - run: rustup default stable
       - name: Build both services in isolated roots
         shell: bash
@@ -62,19 +63,17 @@ jobs:
       - name: Exercise T147, access revocation and single-service recovery
         shell: bash
         run: |
-          node tests/knowledge-pair.mjs "target/debug/potask$EXE" \
+          node scripts/ci-reports.mjs run tests/knowledge-pair.mjs "target/debug/potask$EXE" \
             "target/sharilla/target/debug/sharilla$EXE" target/t147.json --browser ${{ inputs.l2 && '--l2' || '' }}
       - name: Stop the bridge before L2 submission and restore only the tracker
         if: inputs.l2
         shell: bash
         run: |
-          node tests/knowledge-pair.mjs "target/debug/potask$EXE" \
+          node scripts/ci-reports.mjs run tests/knowledge-pair.mjs "target/debug/potask$EXE" \
             "target/sharilla/target/debug/sharilla$EXE" target/interrupted.json --interrupted
-      - uses: actions/upload-artifact@v4
-        if: always()
+      - run: node scripts/ci-reports.mjs pair ${{ inputs.l2 && 'l2' || 'links' }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: m16-pair-${{ runner.os }}-x64
-          path: |
-            target/t147.json
-            target/interrupted.json
+          path: target/ci-approved
           if-no-files-found: error

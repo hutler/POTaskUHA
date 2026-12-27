@@ -12,12 +12,13 @@ jobs:
         os: [windows-latest, ubuntu-latest]
     timeout-minutes: 35
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
+          package-manager-cache: false
       - run: rustup toolchain install stable --profile minimal --component rustfmt,clippy
       - run: rustup default stable
       - run: node scripts/ci.mjs
@@ -27,31 +28,26 @@ jobs:
         if: runner.os == 'Windows' && github.event_name == 'push'
         env:
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
-        run: node tests/service-ci.mjs target/debug/potask.exe
+        run: node scripts/ci-reports.mjs run tests/service-ci.mjs target/debug/potask.exe
       - name: Exercise systemd service on a disposable runner
         if: runner.os == 'Linux' && github.event_name == 'push'
         env:
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
-        run: sudo --preserve-env=GITHUB_ACTIONS,RUNNER_ENVIRONMENT "$(command -v node)" tests/service-ci.mjs target/debug/potask
-      - run: node tests/cli-writes.mjs
-      - run: npm --prefix web run test:ux
-      - run: node tests/ux-server.mjs
-      - run: node tests/ux-board.mjs
-      - run: node tests/ux-quality.mjs
-      - run: node tests/ux-gantt.mjs
-      - run: node tests/ux-admin.mjs
-      - run: node tests/ux-knowledge.mjs
-      - run: node tests/observe.mjs
+        run: sudo --preserve-env=GITHUB_ACTIONS,RUNNER_ENVIRONMENT "$(command -v node)" scripts/ci-reports.mjs run tests/service-ci.mjs target/debug/potask
+      - run: node scripts/ci-reports.mjs run tests/cli-writes.mjs
+      - run: node scripts/ci-reports.mjs run tests/ux-prototype.mjs
+      - run: node scripts/ci-reports.mjs run tests/ux-server.mjs
+      - run: node scripts/ci-reports.mjs run tests/ux-board.mjs
+      - run: node scripts/ci-reports.mjs run tests/ux-quality.mjs
+      - run: node scripts/ci-reports.mjs run tests/ux-gantt.mjs
+      - run: node scripts/ci-reports.mjs run tests/ux-admin.mjs
+      - run: node scripts/ci-reports.mjs run tests/ux-knowledge.mjs
+      - run: node scripts/ci-reports.mjs run tests/observe.mjs
+      - run: node scripts/ci-reports.mjs run tests/release-jira.mjs --smoke target/debug/${{ runner.os == 'Windows' && 'potask.exe' || 'potask' }}
       - run: node sdk/sdk.mjs bundle target/potask-sdk-0.8.0.zip
-      - uses: actions/upload-artifact@v4
-        if: runner.os == 'Linux'
-        with:
-          name: potask-sdk-0.8.0
-          path: target/potask-sdk-0.8.0.zip
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v4
-        if: always()
+      - run: node scripts/ci-reports.mjs ci
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: potask-checks-${{ runner.os }}-x64
-          path: target/ci/*.json
+          path: target/ci-approved
           if-no-files-found: error

@@ -5,10 +5,11 @@ import { spawnSync } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { release } from 'node:os'
 import { performance } from 'node:perf_hooks'
+import { checked, nodeCount, rustCount } from './ci-reports.mjs'
 
 const report = {
   system: process.platform, architecture: process.arch, release: release(),
-  node: process.version, steps: [],
+  node: process.version, steps: [], tests: {},
 }
 mkdirSync('target/ci', { recursive: true })
 
@@ -27,17 +28,18 @@ function step(name, work) {
   }
 }
 
-function run(cmd, capture = false) {
+function run(cmd, capture = false, verify) {
   return step(cmd, () => {
     const [file, ...args] = cmd.split(' ')
     const shim = process.platform === 'win32' && file === 'npm'
+    const test = verify || cmd.startsWith('node tests/')
     const result = spawnSync(shim ? 'cmd.exe' : file, shim ? ['/d', '/c', cmd] : args, {
-      stdio: ['ignore', capture ? 'pipe' : 'inherit', 'inherit'],
+      stdio: ['ignore', capture || test ? 'pipe' : 'inherit', test ? 'pipe' : 'inherit'],
       maxBuffer: 32 * 1024 * 1024,
       encoding: 'utf8',
     })
-    if (result.error) throw result.error
-    assert.equal(result.status, 0, 'Command failed: ' + cmd)
+    checked(result, cmd)
+    if (verify) verify(result.stdout)
     return result.stdout?.trim()
   })
 }
@@ -52,7 +54,7 @@ report.cargo = run('cargo -V', true)
 console.log(report.rustc, report.node, report.npm)
 run('npm --prefix web ci --no-fund --no-audit')
 run('npm --prefix web run build')
-run('npm --prefix web test')
+run('npm --prefix web test', true, out => { report.tests.web = nodeCount(out, 2) })
 
 const target = report.rustc.match(/^host: ([\w-]+)$/m)[1]
 const manifest = JSON.parse(run('cargo metadata --format-version 1 --locked --filter-platform ' + target, true))
@@ -85,11 +87,13 @@ step('License inventory and negative fixture', () => {
   inventory.forEach(review)
 })
 run('node tests/sdk.mjs')
-run('node --test tests/sharilla-contract.mjs')
+run('node --test tests/release-audit.mjs', true, out => { report.tests.release = nodeCount(out, 3) })
+run('node --test scripts/ci-reports.test.mjs', true, out => { report.tests.guard = nodeCount(out, 3) })
+run('node --test tests/sharilla-contract.mjs', true, out => { report.tests.contract = nodeCount(out, 5) })
 run('node web/node_modules/typescript/bin/tsc --noEmit --strict sdk/v1/types.d.ts')
 run('cargo fmt --all -- --check')
 run('cargo clippy --locked --workspace --all-targets -- -D warnings')
-run('cargo test --locked --workspace')
+run('cargo test --locked --workspace', true, out => { report.tests.rust = rustCount(out) })
 run('cargo build --locked --workspace')
 run(process.platform === 'win32' ? 'target/debug/potask.exe --version' : 'target/debug/potask --version')
 run('node tests/e2e.mjs')
@@ -106,4 +110,8 @@ run('node tests/deploy.mjs')
 run('node tests/maintenance.mjs')
 run('node tests/update.mjs')
 run('node tests/audit.mjs target/debug/potask' + (process.platform === 'win32' ? '.exe' : ''))
-run('node tests/load/run.mjs --smoke')
+run('node tests/load/run.mjs --smoke', true, out => {
+  const load = JSON.parse(out)
+  assert(load.checks.passed && load.measured.reads.ok > 0 && load.measured.writes.ok > 0)
+  report.tests.smoke = load.measured.reads.ok + load.measured.writes.ok
+})

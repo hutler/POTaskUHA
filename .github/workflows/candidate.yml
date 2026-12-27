@@ -26,21 +26,22 @@ jobs:
         os: ${{ fromJSON(inputs.platform == 'linux' && '["ubuntu-latest"]' || inputs.platform == 'windows' && '["windows-latest"]' || '["ubuntu-latest","windows-latest"]') }}
     timeout-minutes: 80
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
+          package-manager-cache: false
       - run: rustup default stable
       - run: npm --prefix web ci --no-fund --no-audit
       - run: npm --prefix web run build
       - run: node scripts/build-rc.mjs
       - run: node scripts/package.mjs --binary target/release/${{ runner.os == 'Windows' && 'potask.exe' || 'potask' }} --out target/candidate
-      - run: node tests/operator.mjs
+      - run: node scripts/ci-reports.mjs run tests/operator.mjs
       - name: Fetch the pinned RC2 source for the upgrade test
         if: inputs.tracker_acceptance
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: 5a1a871cfbefa2ae5016ffe6af55c82bd55d37e1
           path: target/previous
@@ -48,28 +49,38 @@ jobs:
       - name: Build a native RC2 for the disposable installation
         if: inputs.tracker_acceptance
         working-directory: target/previous
+        shell: bash
         run: |
+          set -euo pipefail
           npm --prefix web ci --no-fund --no-audit
           npm --prefix web run build
           cargo build --locked -p potask
       - name: Run packaged checks with the previous version
         if: inputs.tracker_acceptance
-        run: node scripts/check-rc.mjs target/candidate/extracted target/previous/target/debug/${{ runner.os == 'Windows' && 'potask.exe' || 'potask' }}
-      - run: node scripts/check-rc.mjs
+        run: node scripts/ci-reports.mjs run scripts/check-rc.mjs target/candidate/extracted target/previous/target/debug/${{ runner.os == 'Windows' && 'potask.exe' || 'potask' }}
+      - run: node scripts/ci-reports.mjs run scripts/check-rc.mjs
         if: ${{ !inputs.tracker_acceptance }}
       - name: Check packaged Windows service
         if: runner.os == 'Windows'
         env:
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
-        run: node tests/service-ci.mjs target/candidate/extracted/potask.exe
+        run: node scripts/ci-reports.mjs run tests/service-ci.mjs target/candidate/extracted/potask.exe
       - name: Check packaged systemd service
         if: runner.os == 'Linux'
         env:
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
-        run: sudo --preserve-env=GITHUB_ACTIONS,RUNNER_ENVIRONMENT "$(command -v node)" tests/service-ci.mjs target/candidate/extracted/potask
+        run: sudo --preserve-env=GITHUB_ACTIONS,RUNNER_ENVIRONMENT "$(command -v node)" scripts/ci-reports.mjs run tests/service-ci.mjs target/candidate/extracted/potask
       - name: A10 warm-up and measurement
         if: ${{ !inputs.tracker_acceptance }}
         run: node tests/load/run.mjs --full --binary target/candidate/extracted/${{ runner.os == 'Windows' && 'potask.exe' || 'potask' }} --cpu-note "GitHub-hosted VM, shared with client" --storage "Runner temporary volume, physical media unverified" --out target/ci/load.json
+      - name: Verify the exact candidate, checksum and required reports
+        run: node scripts/ci-reports.mjs candidate ${{ inputs.tracker_acceptance && 'upgrade' || 'load' }}
+      - name: Keep verification reports
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ inputs.tracker_acceptance && 'a12' || 'rc' }}-checks-${{ runner.os }}-x64
+          path: target/ci-approved
+          if-no-files-found: error
       - name: Encrypt the verified ZIP for the operator
         if: success() && !inputs.tracker_acceptance && inputs.recipient != ''
         shell: bash
@@ -83,18 +94,9 @@ jobs:
           openssl cms -encrypt -binary -aes-256-gcm -outform DER -in potask-*.zip -out verified.cms recipient.pem
       - name: Hand off only the encrypted candidate
         if: success() && !inputs.tracker_acceptance && inputs.recipient != ''
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: rc-transfer-${{ runner.os }}-x64
           path: target/candidate/verified.cms
           if-no-files-found: error
           retention-days: 1
-      - name: Keep verification reports
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: ${{ inputs.tracker_acceptance && 'a12' || 'rc' }}-checks-${{ runner.os }}-x64
-          path: |
-            target/ci/*.json
-            target/candidate/*.sha256
-          if-no-files-found: warn

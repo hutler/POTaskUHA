@@ -1,0 +1,88 @@
+{
+  "schema": 1,
+  "scope": "M17 candidate inventory, not release approval",
+  "baseline": "774a172389713b0aa78f7d195345453431b84499",
+  "license_sha256": "4514c1ae2389bf14fe7b9574f4636e25572b3d3c9b464155a3adfbe90051a257",
+  "sdk": {
+    "name": "potask-sdk-0.8.0.zip",
+    "sha256": "b0afb4e8a90146d2af254bb3eab1f871253e45512100e0e76d451aae07c1be41"
+  },
+  "local_archives": [
+    {
+      "name": "potask-1.0.0-rc.1-linux-x64.zip",
+      "version": "1.0.0-rc.1",
+      "commit": "f58c94d55f12662f0a834adfa76efb6f7ccbaaf8",
+      "os": "linux",
+      "schema": 4,
+      "sha256": "b409382b404177e0f022d743000de232d49a25a40d48e08cdbd15c247013d13a",
+      "manifest_sha256": "998d0a3820405f0f0040eb9324d6176d8bb7a1e0f990494e75d0d363dfbeec54",
+      "binary_sha256": "f48d479b962aa2e8882618070f4a0378cdf85b4dd54e44dbdab4ef223db5d699",
+      "verified_files": 22
+    },
+    {
+      "name": "potask-1.0.0-rc.1-win32-x64.zip",
+      "version": "1.0.0-rc.1",
+      "commit": "f58c94d55f12662f0a834adfa76efb6f7ccbaaf8",
+      "os": "win32",
+      "schema": 4,
+      "sha256": "4e860857695c7c1589116bdf09bc153884f7142bb9da10d951d7073e4bea111a",
+      "manifest_sha256": "352777b8619f2692036f6df542f51558528362485ffbe527b5cdcc42907f344f",
+      "binary_sha256": "41da1ca84be73f10c4502ec2eeac23cd9a6b3bd7b8905f014d4946960fb5c4f4",
+      "verified_files": 22
+    },
+    {
+      "name": "potask-1.0.0-rc.2-win32-x64.zip",
+      "version": "1.0.0-rc.2",
+      "commit": "5a1a871cfbefa2ae5016ffe6af55c82bd55d37e1",
+      "os": "win32",
+      "schema": 5,
+      "sha256": "ed318a1a9fed12064048a740f248f04c1524194a4f2aa5b23d18b946ddb848b1",
+      "manifest_sha256": "9f8a72ad96f9254e14cf3f00c4b5a2afe90790f23da214e8feefe870c57a4896",
+      "binary_sha256": "b4ed34aaf3efb278a277103318fd12b52d6edebb52a447d9eafe8a9920daa147",
+      "verified_files": 22
+    },
+    {
+      "name": "potask-1.0.0-rc.3-win32-x64.zip",
+      "version": "1.0.0-rc.3",
+      "commit": "3106e2a7ec9cef25593a6dd09083d4cf637adc30",
+      "os": "win32",
+      "schema": 6,
+      "sha256": "984dda203e8bfb3a916f3eccacbf5b3f9c3ff69de88f20938a78408095a29540",
+      "manifest_sha256": "7ffa2cb893ca481eb86476555b9f3ff168c19786120fe7ecaf27866fa4ccdffb",
+      "binary_sha256": "f761b90f484f56c94df62d2cc33c965e9a7e845efc061a03d261a5b90ae8c138",
+      "verified_files": 22
+    }
+  ],
+  "a12": {
+    "run": "https://github.com/hutler/POTaskUHA/actions/runs/51381248236",
+    "scope": "Tide, simulated game data, no GPU or human acceptance",
+    "reports": [
+      {
+        "os": "win32",
+        "version": "1.0.0-rc.3",
+        "commit": "1722ef2a9f364280ceec6e40b30970c8818248b3",
+        "name": "potask-1.0.0-rc.3-win32-x64.zip",
+        "sha256": "d6b7af99588ff628097ad74c5499f2186cb823b9aca79798972a6b1728926b7e",
+        "manifest_sha256": "021b3c7c73b45a0fa06309f2dd092b8fb6672cf4ec7cd49eb082461c88ee9bbb",
+        "binary_sha256": "4e6ffefd926dcc870e07fa73a489366433f0079eda110e2b0796c537d2bb4d65",
+        "passed": 18,
+        "failed": 0,
+        "service": "passed",
+        "from": "potask 1.0.0-rc.2"
+      },
+      {
+        "os": "linux",
+        "version": "1.0.0-rc.3",
+        "commit": "1722ef2a9f364280ceec6e40b30970c8818248b3",
+        "name": "potask-1.0.0-rc.3-linux-x64.zip",
+        "sha256": "337a16fa448e08aa2ba16043d9b1795ae2321001d54efa1f071475bb0f07f569",
+        "manifest_sha256": "02a3875cf115672f442d746784efe84126de98457a3c10e93009ec56d7c56235",
+        "binary_sha256": "e9acb70da56167f2b128c4cb46d9690eb93836a2e8816cd0ac2999e4f003d332",
+        "passed": 18,
+        "failed": 0,
+        "service": "passed",
+        "from": "potask 1.0.0-rc.2"
+      }
+    ]
+  }
+}

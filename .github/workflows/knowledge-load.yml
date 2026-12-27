@@ -22,12 +22,13 @@ jobs:
       RESULT: target/ci/${{ matrix.os }}-${{ matrix.mode }}.json
       MODE: ${{ matrix.mode }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
+          package-manager-cache: false
       - run: npm --prefix web ci --no-fund --no-audit
       - run: npm --prefix web run build
       - run: rustup default stable
@@ -36,7 +37,7 @@ jobs:
         env:
           CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -C link-arg=/Brepro
       - name: Verify WAL durability and reader isolation
-        run: cargo test --locked --release -p potask-store --lib checkpoint_keeps_snapshot_and_durable_writes
+        run: node scripts/ci-reports.mjs checkpoint
         env:
           CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -C link-arg=/Brepro
       - name: Run 100 sessions with the simulated peer
@@ -55,11 +56,14 @@ jobs:
         if: always()
         shell: bash
         run: node tests/load/knowledge-validate.mjs --full --knowledge-mode "$MODE" "$RESULT"
-      - uses: actions/upload-artifact@v4
+      - id: reports
         if: always()
+        run: node scripts/ci-reports.mjs load
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && steps.reports.outcome == 'success'
         with:
           name: m16-load-${{ matrix.os }}-${{ matrix.mode }}
-          path: ${{ env.RESULT }}
+          path: target/ci-approved
           if-no-files-found: error
 
   compare:
@@ -69,13 +73,14 @@ jobs:
     outputs:
       rows: ${{ steps.metrics.outputs.rows }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-      - uses: actions/download-artifact@v4
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: m16-load-*
           merge-multiple: true
@@ -88,7 +93,7 @@ jobs:
 
   results:
     needs: compare
-    if: always() && needs.compare.outputs.rows != ''
+    if: success() && needs.compare.outputs.rows != ''
     strategy:
       matrix:
         row: ${{ fromJSON(needs.compare.outputs.rows) }}
