@@ -18,7 +18,7 @@ HTTPS, JSON UTF-8, префикс `/api/v1`. Машинный клиент пе�
 | Карточка · M2 | POST P/tasks, GET T, PATCH T | task create, task get, task update | task_create, task_get, task_update |
 | [Краткая карточка · M13](SHARILLA-CONTRACT.md) | GET T/preview | task preview | — |
 | [Документы · M14](KNOWLEDGE.md) | P/knowledge/pairing, T/knowledge | knowledge status, start, confirm, revoke, list, open, handoff | — |
-| [Проверка поручения · M15](KNOWLEDGE-ASSIGNMENTS.md) | POST P/assignments/{assignment_id}/knowledge/attest | — | — |
+| [Проверка поручения · M15](KNOWLEDGE-ASSIGNMENTS.md) | POST P/assignments/{assignment_id}/knowledge/attest | knowledge attest с --out | — |
 | Переход · M2 | POST T/transitions | task transition | task_transition |
 | Обсуждение · M2 | POST T/comments, GET T/history | comment add, task history | comment_add, task_history |
 | Связи · M2 | POST T/links | link add | link_add |

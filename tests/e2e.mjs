@@ -19,6 +19,11 @@ let address, server, ca
 const password = randomUUID()
 const privateFields = new Set([password])
 
+export function guardSecret(value) {
+  assert(typeof value === 'string' && value.length > 0)
+  privateFields.add(value)
+}
+
 function checkLogs(text) {
   for (const value of privateFields) {
     assert(!text.includes(value), 'A secret was found in the process output')
@@ -131,7 +136,7 @@ const remote = (file, pem = cert) => ['--server', 'https://' + address, '--ca', 
 const local = (dir = root) => ['--listen', address, '--data-dir', dir]
 function tokenFile(token) {
   assert(token?.length > 20)
-  privateFields.add(token)
+  guardSecret(token)
   const file = join(temp, randomUUID() + '.token')
   writeFileSync(file, token, { mode: 0o600 })
   return file

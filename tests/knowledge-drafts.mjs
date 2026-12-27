@@ -1,7 +1,9 @@
 // Real tracker and SDK, simulated SHARillA L2. This does not claim A15.
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
-import { address, ca, get, post, del, mcp, tokenFile } from './e2e.mjs'
+import { readFileSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
+import { address, ca, cli, get, post, del, guardSecret, mcp, remote, temp, tokenFile } from './e2e.mjs'
 import { createTracker, runKnowledgeAgent } from '../sdk/examples/knowledge-agent/index.mjs'
 
 export async function verifyDrafts({ owner, editor, p, base, card, task, links, item, open,
@@ -14,14 +16,36 @@ export async function verifyDrafts({ owner, editor, p, base, card, task, links, 
   const caps = async actor => (await get('/capabilities?project_id=' + p.id, actor)).operations
   assert((await caps(token)).includes('knowledge.attest'))
   assert(!(await caps(owner)).includes('knowledge.attest'))
-  const rpc = await mcp(tokenFile(token), p.id)
+  const credentials = tokenFile(token)
+  const rpc = await mcp(credentials, p.id)
   try {
     assert(!(await rpc.list()).some(op => op.startsWith('knowledge_')))
     await rpc.call('knowledge_attest', {}, true)
   } finally { await rpc.close() }
 
-  const tracker = createTracker({ origin: 'https://' + address, ca, token })
+  const transport = createTracker({ origin: 'https://' + address, ca, token })
   const assignment = await post(card + '/assignments', owner, { goal: 'Проверить инструкцию', agent_id })
+  // Replay the SDK request through the CLI. Keep the proof out of stdout and stderr.
+  const tracker = async request => {
+    const data = await transport(request)
+    if (request.path.endsWith('/knowledge/attest')) {
+      guardSecret(data.attestation)
+      const args = [...remote(credentials), '--project', p.id, '--idempotency-key', request.key]
+      const body = { ...request.body, assignment_id: assignment.id }
+      const out = join(temp, 'attempt-proof')
+      const command = ['knowledge', 'attest']
+      cli([...args, ...command], body, 'invalid_input')
+      const save = [...args, '--out', out, ...command]
+      try {
+        const reply = cli(save, body)
+        assert.deepEqual(Object.keys(reply), ['expires_at'])
+        assert.equal(reply.expires_at, data.expires_at)
+        assert(readFileSync(out, 'utf8') === data.attestation)
+        cli(save, body, 'invalid_input')
+      } finally { rmSync(out, { force: true }) }
+    }
+    return data
+  }
   const common = {
     assignment_id: assignment.id, agent_id, task_id: task.id, task_revision: task.revision,
   }

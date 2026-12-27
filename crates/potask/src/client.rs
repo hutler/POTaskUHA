@@ -141,12 +141,14 @@ pub async fn cli(args: &Args, op: &Operation, request_id: &str) -> Result<Value>
         obj.entry("idempotency_key")
             .or_insert_with(|| json!(uuid::Uuid::new_v4().to_string()));
     }
-    let secret = matches!(
-        op.name.as_str(),
-        "auth.login" | "auth.activate" | "agent.create" | "member.add" | "extension.token"
-    );
+    let secret = match op.name.as_str() {
+        "auth.login" | "auth.activate" | "agent.create" | "extension.token" => Some("token"),
+        "member.add" => Some("code"),
+        "knowledge.attest" => Some("attestation"),
+        _ => None,
+    };
     let file = op.name == "attachment.get";
-    if (file || secret) && args.out.is_none() {
+    if (file || secret.is_some()) && args.out.is_none() {
         return Err(Fault::input("Укажите --out для нового защищённого файла"));
     }
     let client = Remote::new(args)?;
@@ -161,12 +163,7 @@ pub async fn cli(args: &Args, op: &Operation, request_id: &str) -> Result<Value>
             STANDARD
                 .decode(v["content_base64"].as_str().ok_or_else(internal)?)
                 .map_err(|_| internal())?
-        } else if secret {
-            let field = if op.name == "member.add" {
-                "code"
-            } else {
-                "token"
-            };
+        } else if let Some(field) = secret {
             let token = v.as_object_mut().ok_or_else(internal)?.remove(field);
             if token.is_none() && (field == "code" || v["secret_issued"] == true) {
                 return Ok(v);
