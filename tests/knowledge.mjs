@@ -11,7 +11,7 @@ import { createServer as tcpServer } from 'node:net'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { verifyDrafts } from './knowledge-drafts.mjs'
-import { checkPrivate, markers, submittedAttempt, verifyIsolation } from './knowledge-isolation.mjs'
+import { checkPrivate, markers, submittedAttempt, verifyBrowserCache, verifyIsolation } from './knowledge-isolation.mjs'
 import { verifyRollout } from './knowledge-rollout.mjs'
 import {
   withProject, server, startServer, stopChild, cli, local, remote, get, post, patch, send, temp, root,
@@ -239,6 +239,7 @@ await withProject(async ({ owner, editor, p, base }, binary) => {
     const allowed = await send('/api/v1' + links, { token: editor.token })
     assert.equal(allowed.headers['cache-control'], 'no-store')
     assert.deepEqual(JSON.parse(allowed.bytes).data, expected)
+    if (process.argv.includes('--browser-cache')) await verifyBrowserCache(links, editor, viewer, () => calls)
     // Keep this event loop free to service the CLI's request to the simulated peer.
     const { stdout } = await promisify(execFile)(binary, ['--json', ...remote(editor.file),
       '--project', p.id, '--task', task.key, 'knowledge', 'list'], { cwd: temp, timeout: 10000 })
@@ -302,23 +303,33 @@ await withProject(async ({ owner, editor, p, base }, binary) => {
     async function delayed(action) {
       mode = 'hold'
       const waiting = new Promise(resolve => { pending = resolve })
-      const reply = send('/api/v1' + links, { token: editor.token })
+      let completed = false
+      const reply = send('/api/v1' + links, { token: editor.token }).finally(() => { completed = true })
       await Promise.race([waiting, delay(4000, null, { ref: false }).then(() => assert.fail('No RPC'))])
-      try { await action() } finally { release() }
+      try {
+        await action()
+        assert(!completed, 'Local action did not finish during the held RPC')
+      } finally { release() }
       const result = await reply
       assert([403, 404, 503].includes(result.status))
       checkPrivate(result.bytes, 'late response')
       mode = 'ok'
     }
+    let revokeMs
     await delayed(async () => {
+      const start = performance.now()
       await post(pairing + '/revoke', editor.token, { generation: editorBinding.generation })
+      revokeMs = Math.ceil(performance.now() - start)
       assert.equal((await peerCall('task.preview', preview)).result, 'unavailable')
     })
     editorBinding = await pair(editor)
     const checkDisabled = await submittedAttempt({ owner, card, base, peerCall, author, editorBinding })
+    let disableStart, hiddenMs
     await delayed(async () => {
+      disableStart = performance.now()
       rmSync(settings)
       assert(!('knowledge' in await projects(editor.token)))
+      hiddenMs = Math.ceil(performance.now() - disableStart)
     })
     const after = calls
     await get(links, editor.token, offline)
@@ -333,6 +344,8 @@ await withProject(async ({ owner, editor, p, base }, binary) => {
       assert(retry < 40, 'Bridge listener still active')
       await delay(100)
     }
+    const closedMs = Math.ceil(performance.now() - disableStart)
+    console.log('M16 timing ms ' + JSON.stringify({ revokeMs, hiddenMs, closedMs }))
     writeFileSync(settings, JSON.stringify(config))
     await get(links, editor.token, offline)
     assert.equal(calls, after)

@@ -6,6 +6,48 @@ import { get as httpsGet } from 'node:https'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { address, ca, cli, del, get, guardSecret, local, mcp, post, remote, send, temp, tokenFile } from './e2e.mjs'
+import { createRequire } from 'node:module'
+
+// No Playwright routing here: Chromium must be free to serve a cached response.
+// Simulate the same profile signing in as someone else, without clearing the HTTP cache.
+export async function verifyBrowserCache(links, editor, viewer, calls) {
+  const { chromium } = createRequire(new URL('../web/package.json', import.meta.url))('playwright-core')
+  const browser = await chromium.launch({ channel: process.env.CHROME_CHANNEL || 'chrome' })
+  try {
+    const ctx = await browser.newContext({ ignoreHTTPSErrors: true })
+    const page = await ctx.newPage()
+    const origin = 'https://' + address
+    await page.goto(origin + '/health')
+    const signIn = token => ctx.addCookies([{
+      name: '__Host-potask', value: token, url: origin + '/', httpOnly: true, secure: true, sameSite: 'Strict',
+    }])
+    const read = () => page.evaluate(async path => {
+      try {
+        const response = await fetch(path, { cache: 'force-cache' })
+        return { status: response.status, cache: response.headers.get('cache-control'), body: await response.json() }
+      } catch {
+        return null
+      }
+    }, '/api/v1' + links)
+    await signIn(editor.token)
+    const allowed = await read()
+    assert.equal(allowed?.status, 200)
+    assert.equal(allowed.cache, 'no-store')
+    assert(allowed.body.data.items.some(item => item.title === markers.title))
+    const before = calls()
+    await ctx.setOffline(true)
+    assert.equal(await read() === null, true, 'Offline read reused the private projection')
+    await signIn(viewer.token)
+    await ctx.setOffline(false)
+    const hidden = await read()
+    assert.equal(hidden?.status, 200)
+    checkPrivate(hidden, 'browser after session change')
+    assert.equal(hidden.body.data.items.length, 0)
+    assert(calls() > before, 'Browser did not request a fresh projection')
+    await ctx.close()
+    console.log('T162 Chrome ' + browser.version() + ': offline and cross-session HTTP cache OK')
+  } finally { await browser.close() }
+}
 
 export const markers = Object.fromEntries(['title', 'page', 'body', 'diff', 'draft'].map(key => {
   const marker = key + randomUUID().replaceAll('-', '')

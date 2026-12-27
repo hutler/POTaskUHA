@@ -21,6 +21,8 @@ jobs:
       - run: rustup toolchain install stable --profile minimal --component rustfmt,clippy
       - run: rustup default stable
       - run: node scripts/ci.mjs
+        env:
+          POTASK_TEST_CHROME: '1'
       - name: Exercise Windows service on a disposable runner
         if: runner.os == 'Windows' && github.event_name == 'push'
         env:

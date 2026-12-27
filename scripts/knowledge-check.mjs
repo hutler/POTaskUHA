@@ -27,6 +27,12 @@ function check(script, args, command) {
   failed ||= status === 'failed'
   blocked ||= status === 'blocked'
   const step = { script, command: 'node tests/' + script + '.mjs ' + command, status, ms: Date.now() - started }
+  if (script === 'knowledge' && status === 'passed') {
+    const line = run.stdout.split(/\r?\n/).find(line => line.startsWith('M16 timing ms '))
+    const { revokeMs, hiddenMs, closedMs } = JSON.parse(line.slice('M16 timing ms '.length))
+    assert([revokeMs, hiddenMs, closedMs].every(v => Number.isSafeInteger(v) && v >= 0))
+    step.timing = { revokeMs, hiddenMs, closedMs }
+  }
   if (script === 'knowledge-recovery' && status !== 'failed') {
     step.result = JSON.parse(run.stdout.trim().split('\n').at(-1))
     assert.equal(step.result.cleanup, 'ok')
