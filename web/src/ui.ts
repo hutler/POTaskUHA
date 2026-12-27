@@ -71,6 +71,10 @@ async function actionFor(button: HTMLElement) {
   if (action !== 'menu') app.classList.remove('open')
   if (!panel.open && action !== 'retryRead') rememberPanelOrigin(button)
   switch (action) {
+    case 'psinaStart':
+      return psinaStart()
+    case 'psinaEnd':
+      return psinaEnd()
     case 'signin':
       return showAuth()
     case 'activate':

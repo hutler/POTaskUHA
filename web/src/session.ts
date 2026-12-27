@@ -61,6 +61,7 @@ function showAuth(activate = false, msg = '') {
         <label>Пароль<input name="password" type="password" required autocomplete="${activate ? 'new' : 'current'}-password" ${activate ? 'minlength="12" maxlength="128" placeholder="Не менее 12 символов"' : ''}></label>
         <button class="accent">${activate ? 'Активировать' : 'Войти'}</button>
         ${activate ? '' : '<small class="setup-intro">Впервые здесь? Активируйте доступ владельца или примите приглашение в проект.</small>'}
+        ${!activate && psinaMode === 'on' ? '<button type="button" data-action="psinaStart">Войти через PSina</button>' : ''}
         <button type="button" class="plain" data-action="${activate ? 'signin' : 'activate'}">${activate ? 'Вернуться ко входу' : 'У меня есть код активации'}</button>
       </form>
     </article>
@@ -115,6 +116,11 @@ window.addEventListener('pageshow', (event) => {
   }
 })
 async function reload() {
+  if (psinaMode === 'managed') return psinaTasks()
+  if (psinaMode === 'on' && location.hash === '#/denied') {
+    history.replaceState(null, '', '/')
+    return showAuth(false, 'Доступ через PSina не подтверждён. Проверьте привязку и права команды.')
+  }
   const stamp = sessionEpoch
   const user = await request<User>('/whoami')
   const visible = await items<Project>('/projects')
