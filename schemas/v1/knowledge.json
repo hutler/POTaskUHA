@@ -1,5 +1,17 @@
 [
   {
+    "name": "knowledge.attest",
+    "method": "POST",
+    "path": "/projects/{project_id}/assignments/{assignment_id}/knowledge/attest",
+    "mcp": false,
+    "output": "knowledge_attestation",
+    "fields": [
+      "generation",
+      "task_revision",
+      "challenge_id"
+    ]
+  },
+  {
     "name": "knowledge.status",
     "method": "GET",
     "path": "/projects/{project_id}/knowledge/pairing",
@@ -53,7 +65,8 @@
     "output": "knowledge_url",
     "fields": [
       "link_revision",
-      "revision"
+      "revision",
+      "assignment_id?"
     ]
   },
   {

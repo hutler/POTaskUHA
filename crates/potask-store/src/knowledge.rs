@@ -1,6 +1,8 @@
 //! Local consent and authorization only. The caller authenticates the peer,
 //! selects the configured endpoint and performs network I/O between calls.
 use super::*;
+use std::sync::atomic::Ordering;
+mod attempts;
 
 #[derive(Clone, Debug)]
 pub struct KnowledgeTrust {
@@ -152,8 +154,17 @@ impl Consent<'_> {
         let key = Uuid::parse_str(text(v, "idempotency_key")?)
             .map_err(|_| Error::invalid("Ожидается UUID."))?
             .to_string();
-        let fingerprint = digest(
-            &json!([
+        let data = if op == "knowledge.attest" {
+            json!([
+                self.scope,
+                op,
+                v["assignment_id"],
+                v["generation"],
+                v["task_revision"],
+                v["challenge_id"]
+            ])
+        } else {
+            json!([
                 self.scope,
                 op,
                 v["generation"],
@@ -165,8 +176,8 @@ impl Consent<'_> {
                 v["revision"],
                 matches!(op, "knowledge.start" | "knowledge.confirm").then(|| digest(self.token))
             ])
-            .to_string(),
-        );
+        };
+        let fingerprint = digest(&data.to_string());
         let project = &self.trust.project_id;
         let stored = self.db.query_row(
             "SELECT fingerprint,generation FROM knowledge_receipts WHERE user_id=? AND project=? AND key=?",
@@ -263,6 +274,7 @@ fn peer(
     v: &Value,
 ) -> Result<Value> {
     match op {
+        "knowledge.assignment_check" => attempts::check(db, trust, scope, v),
         "pair.inspect" | "pair.approve" => {
             let code = text(v, "pairing_code")?;
             let b = binding(db, scope, Selector::Code(code))?
@@ -327,6 +339,26 @@ fn peer(
 }
 
 impl Store {
+    /// A disabled bridge must not bring old attempts back when the same
+    /// configuration is enabled again. This also works on pre-M15 databases.
+    pub fn knowledge_disable_attempts(&self) -> Result<()> {
+        let _guard = self.writer.lock().map_err(|_| Error::internal())?;
+        self.knowledge_enabled.store(false, Ordering::Release);
+        let db = connect(&self.root, false)?;
+        if db
+            .prepare(
+                "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='knowledge_attempts'",
+            )?
+            .exists([])?
+        {
+            db.execute(
+                "UPDATE knowledge_attempts SET owner_binding=NULL WHERE owner_binding IS NOT NULL",
+                [],
+            )?;
+        }
+        Ok(())
+    }
+
     fn knowledge_tx<T>(
         &self,
         write: bool,
@@ -344,6 +376,11 @@ impl Store {
         } else {
             None
         };
+        // A delayed blocking job may have been queued before the bridge
+        // stopped. Check again inside the same lock as revocation.
+        if !self.knowledge_enabled.load(Ordering::Acquire) {
+            return Err(Error::missing());
+        }
         let tx = db.transaction_with_behavior(if write {
             TransactionBehavior::Immediate
         } else {
@@ -367,7 +404,9 @@ impl Store {
         let mut db = connect(&self.root, false)?;
         let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
         tx.execute_batch(include_str!("knowledge.sql"))?;
+        tx.execute_batch(include_str!("knowledge/attempts.sql"))?;
         tx.commit()?;
+        self.knowledge_enabled.store(true, Ordering::Release);
         Ok(())
     }
 
@@ -386,24 +425,31 @@ impl Store {
         let scope = trust.scope()?;
         let write = matches!(
             op,
-            "knowledge.start" | "knowledge.confirm" | "knowledge.revoke" | "knowledge.handoff"
+            "knowledge.start"
+                | "knowledge.confirm"
+                | "knowledge.revoke"
+                | "knowledge.handoff"
+                | "knowledge.attest"
         );
         self.knowledge_tx(write, |db| {
             let actor = account::authenticate(db, token, &trust.project_id)?;
+            let consent = Consent {
+                db,
+                actor: &actor,
+                trust,
+                scope: &scope,
+                token,
+            };
+            if op == "knowledge.attest" {
+                return attempts::attest(&consent, input);
+            }
             if actor.owner.is_some()
                 || !actor.allows("task.get")
                 || (actor.archived && !matches!(op, "knowledge.status" | "knowledge.revoke"))
             {
                 return Err(Error::forbidden());
             }
-            Consent {
-                db,
-                actor: &actor,
-                trust,
-                scope: &scope,
-                token,
-            }
-            .user(op, input)
+            consent.user(op, input)
         })
     }
 
@@ -411,7 +457,8 @@ impl Store {
     /// No session is impersonated and no outbound request is made.
     pub fn knowledge_peer(&self, trust: &KnowledgeTrust, op: &str, input: &Value) -> Result<Value> {
         let scope = trust.scope()?;
-        let write = matches!(op, "pair.approve" | "pair.revoke");
+        let write = matches!(op, "pair.approve" | "pair.revoke")
+            || (op == "knowledge.assignment_check" && input["mode"] == "prepare");
         self.knowledge_tx(write, |db| peer(db, trust, &scope, op, input))
             .map_err(|e| match e.code.as_str() {
                 "busy" | "internal" | "recovery_pending" => e,

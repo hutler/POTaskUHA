@@ -41,8 +41,15 @@ pub fn start(root: &Path, store: &Store) -> Result<Option<(Transport, Listener)>
     let router = Router::new()
         .route("/bridge/v1", post(incoming))
         .with_state((t.clone(), store.clone()));
-    let listener = t.listen(router)?;
+    let db = store.clone();
+    let listener = t.listen(router, move || disable(&db))?;
     Ok(Some((t, Listener(listener))))
+}
+
+pub fn disable(store: &Store) {
+    if store.knowledge_disable_attempts().is_err() {
+        eprintln!("Не удалось отозвать подтверждения SHARillA. Смените epoch перед включением.");
+    }
 }
 
 fn trust(t: &Transport, project: &str) -> Result<KnowledgeTrust> {
@@ -67,6 +74,7 @@ fn valid_peer_input(op: &str, v: &Value) -> bool {
     let bound = || v["binding_id"].as_str().is_some_and(identifier);
     match op {
         "capabilities" => exact(v, &[]),
+        "knowledge.assignment_check" => potask_ops::bridge::assignment_check(v),
         "pair.inspect" => exact(v, &["pairing_code"]) && code(),
         "pair.approve" => {
             exact(
@@ -164,7 +172,9 @@ pub fn discover(
             .iter()
             .filter(|o| o.name.starts_with("knowledge."))
         {
-            if entry.name != "knowledge.handoff" || p["role"] != "viewer" {
+            if entry.name != "knowledge.attest"
+                && (entry.name != "knowledge.handoff" || p["role"] != "viewer")
+            {
                 ops.push(json!(entry.name));
             }
         }
@@ -238,6 +248,7 @@ fn request_data(op: &str, auth: &Value, input: &Value) -> Value {
         "link_id",
         "link_revision",
         "revision",
+        "assignment_id",
         "intent",
         "idempotency_key",
     ] {
@@ -246,6 +257,82 @@ fn request_data(op: &str, auth: &Value, input: &Value) -> Value {
         }
     }
     data
+}
+
+// Only the knowledge server can attest the page, link and its permissions.
+// Independently match the submitted attempt under the current viewer's consent.
+// Never pass a proof, worker identity or internal attempt reference to the UI.
+fn verified_draft(
+    store: &Store,
+    scope: &KnowledgeTrust,
+    auth: &Value,
+    link: &Value,
+    draft: &Value,
+) -> Option<Value> {
+    if !exact(
+        draft,
+        &[
+            "assignment_id",
+            "generation",
+            "agent_id",
+            "attempt_ref",
+            "task_revision",
+            "status",
+            "base_revision",
+            "link_id",
+            "link_revision",
+        ],
+    ) || draft["status"] != "review"
+        || draft["base_revision"] != link["revision"]
+        || draft["link_id"] != link["link_id"]
+        || draft["link_revision"] != link["link_revision"]
+        || draft["task_revision"] != auth["task_revision"]
+    {
+        return None;
+    }
+    let check = json!({
+        "mode":"review", "binding_id":auth["binding_id"], "binding_generation":auth["generation"],
+        "task_id":auth["task_id"],"task_revision":auth["task_revision"],
+        "assignment_id":draft["assignment_id"],"generation":draft["generation"],
+        "agent_id":draft["agent_id"],"attempt_ref":draft["attempt_ref"],
+    });
+    if !potask_ops::bridge::assignment_check(&check) {
+        return None;
+    }
+    let verified = store
+        .knowledge_peer(scope, "knowledge.assignment_check", &check)
+        .ok()?;
+    (verified["status"]=="submitted").then(||json!({
+        "assignment_id":verified["assignment_id"], "base_revision":draft["base_revision"], "status":"review",
+    }))
+}
+
+fn filter_drafts(
+    store: &Store,
+    scope: &KnowledgeTrust,
+    auth: &Value,
+    input: &Value,
+    mut data: Value,
+) -> Result<Value> {
+    if input.get("assignment_id").is_some() {
+        let draft = verified_draft(store, scope, auth, &data, &data["draft"]).ok_or_else(hidden)?;
+        if draft["assignment_id"] != input["assignment_id"] {
+            return Err(hidden());
+        }
+        data.as_object_mut().ok_or_else(hidden)?.remove("draft");
+    } else if let Some(items) = data["items"].as_array_mut() {
+        if items.len() > 20 {
+            return Err(unavailable());
+        }
+        for item in items {
+            if let Some(draft) = item.as_object_mut().and_then(|o| o.remove("draft"))
+                && let Some(safe) = verified_draft(store, scope, auth, item, &draft)
+            {
+                item["draft"] = safe;
+            }
+        }
+    }
+    Ok(data)
 }
 
 fn public_result(
@@ -287,12 +374,22 @@ fn public_result(
             }
             let mut ids = HashSet::new();
             for item in items {
-                if !exact(
-                    item,
-                    &["link_id", "link_revision", "revision", "title", "mode"],
-                ) || !item["link_id"]
-                    .as_str()
-                    .is_some_and(|s| identifier(s) && ids.insert(s))
+                let fields: &[&str] = if item.get("draft").is_some() {
+                    &[
+                        "link_id",
+                        "link_revision",
+                        "revision",
+                        "title",
+                        "mode",
+                        "draft",
+                    ]
+                } else {
+                    &["link_id", "link_revision", "revision", "title", "mode"]
+                };
+                if !exact(item, fields)
+                    || !item["link_id"]
+                        .as_str()
+                        .is_some_and(|s| identifier(s) && ids.insert(s))
                     || !positive(&item["revision"])
                     || !positive(&item["link_revision"])
                     || !item["title"].as_str().is_some_and(|s| {
@@ -323,11 +420,16 @@ fn public_result(
             {
                 return Err(hidden());
             }
-            format!(
+            let mut path = format!(
                 "/integrations/potask/links/{}/{}",
                 input["link_id"].as_str().ok_or_else(hidden)?,
                 input["revision"]
-            )
+            );
+            if let Some(assignment) = input["assignment_id"].as_str() {
+                path.push_str("/drafts/");
+                path.push_str(assignment);
+            }
+            path
         }
         "links.handoff" => {
             if !exact(
@@ -392,7 +494,17 @@ pub async fn user(
     if authorize().await? != auth {
         return Err(hidden());
     }
-    let data = match rpc(&t, &scope, method, request_data(method, &auth, &input)).await {
+    let drafts = features["operations"]
+        .as_array()
+        .is_some_and(|ops| ops.contains(&json!("drafts")));
+    if input.get("assignment_id").is_some() && !drafts {
+        return Err(hidden());
+    }
+    let mut request = request_data(method, &auth, &input);
+    if drafts && method == "links.list" {
+        request["include_drafts"] = json!(true);
+    }
+    let mut data = match rpc(&t, &scope, method, request).await {
         Err(err) if err.code == "knowledge_revoked" => {
             let actor = json!({"binding_id":auth["binding_id"],"generation":auth["generation"]});
             let _ = tokio::task::spawn_blocking(move || {
@@ -403,6 +515,24 @@ pub async fn user(
         }
         result => result?,
     };
+    if method == "links.list" || input.get("assignment_id").is_some() {
+        if !drafts
+            && data["items"]
+                .as_array()
+                .is_some_and(|items| items.iter().any(|i| i.get("draft").is_some()))
+        {
+            return Err(unavailable());
+        }
+        if drafts {
+            let (db, scope, auth, input) =
+                (store.clone(), scope.clone(), auth.clone(), input.clone());
+            data = tokio::task::spawn_blocking(move || {
+                filter_drafts(&db, &scope, &auth, &input, data)
+            })
+            .await
+            .map_err(|_| internal())??;
+        }
+    }
     if authorize().await? != auth || !t.active() {
         return Err(hidden());
     }

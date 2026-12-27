@@ -226,6 +226,15 @@ async fn execute(server: Server, req: Request, id: &str) -> Result<Response> {
             .unwrap_or_default()
             .to_owned();
         let mut answer = store.timed_call(&op.name, &token, payload)?;
+        if op.name == "capabilities"
+            && !server
+                .knowledge
+                .as_ref()
+                .is_some_and(|t| t.active() && t.space(&project).is_some())
+            && let Some(ops) = answer.0["operations"].as_array_mut()
+        {
+            ops.retain(|name| name != "knowledge.attest");
+        }
         if matches!(op.name.as_str(), "project.list" | "capabilities")
             && let Some(t) = server.knowledge
         {

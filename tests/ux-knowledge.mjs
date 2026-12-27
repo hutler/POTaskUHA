@@ -1,4 +1,4 @@
-// Offline Tide against the proposed M14 HTTP contract. The joint A14 run requires a real SHARillA.
+// Offline Tide against the M14–M15 HTTP contract. Joint acceptance still requires a real SHARillA.
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { readFileSync } from 'node:fs'
@@ -18,11 +18,18 @@ const task = {
 }
 const project = { id: 'p', key: 'TIDE', name: 'Tide', role: 'member', revision: 1, knowledge }
 const other = { ...project, id: 'other', key: 'OTHER', knowledge: undefined }
+const review = { assignment_id: 'job_93', base_revision: 8, status: 'review' }
+const job = {
+  id: review.assignment_id, creator: 'Alice', agent_name: 'QA', goal: 'Проверить сценарий',
+  deadline: '2030-01-15T12:00:00Z', status: 'submitted', result: 'Проверка завершена.',
+}
+const compare = 'Сравнить в SHARillA'
 
 async function check(width) {
   const ctx = await browser.newContext({ viewport: { width, height: 900 }, serviceWorkers: 'block' })
   ctx.setDefaultTimeout(4500)
-  const errors = [], reads = [], writes = [], visits = []
+  const errors = [], reads = [], writes = [], visits = [], decisions = []
+  let draft, compareStatus = 200
   const page = await ctx.newPage()
   await page.clock.install()
   page.on('pageerror', (err) => errors.push(err.message))
@@ -57,8 +64,19 @@ async function check(width) {
       work_total: 1, work_done: 0, total: 1, done: 0,
     })
     if (path === '/notifications') return ok({ items: [], unread: 0 })
-    if (path === '/tasks/TIDE-1') return ok(task)
+    if (path === '/tasks/TIDE-1' || path === '/tasks/t1') return ok(task)
     if (path === '/tasks/OTHER-1') return ok({ ...task, key: 'OTHER-1', id: 't2' })
+    if (path === '/assignments' && searchParams.get('task_id') === 't1') return ok({ items: [job] })
+    if (path === '/proposals' && searchParams.get('task_id') === 't1') return ok({ items: [{
+      id: 'comment', agent_name: job.agent_name, assignment_id: job.id, expected_revision: task.revision,
+      status: decisions.length ? 'accepted' : 'pending', missing: [], facts: [],
+      action: { kind: 'comment.add', text: 'Повторите проверку.' },
+    }] })
+    if (path === '/proposals/comment/decision') {
+      decisions.push(req.postDataJSON())
+      return ok({})
+    }
+    if (req.method() !== 'GET' && !path.includes('/knowledge')) errors.push('Unexpected write ' + path)
     if (/\/(qa|evidence)$/.test(path)) return ok(null)
     if (!path.includes('/knowledge')) return ok({ items: [] })
     if (req.method() === 'GET') reads.push(path)
@@ -74,6 +92,7 @@ async function check(width) {
       })
     }
     if (path === '/tasks/t1/knowledge') {
+      const visible = [links[0], { ...links[1], draft }]
       if (waiting) {
         const released = waiting.promise
         waiting = undefined
@@ -81,12 +100,20 @@ async function check(width) {
       }
       if (fail) return deny(503, 'source_unavailable')
       const next = searchParams.get('cursor') === 'c+1'
-      return ok({ items: next ? [] : links, next_cursor: next ? null : 'c+1', can_manage: true })
+      return ok({ items: next ? [] : visible, next_cursor: next ? null : 'c+1', can_manage: true })
     }
     if (path === '/tasks/t1/knowledge/l1') {
+      if (searchParams.has('assignment_id')) errors.push('Unexpected draft on first link')
       if (state !== 'active') return deny(404, 'not_found')
       if (searchParams.get('link_revision') !== '3' || searchParams.get('revision') !== '7') return deny(409, 'changed')
       return ok({ url: foreign ? 'https://untrusted.test/' : knowledge.origin + '/pages/pinned' })
+    }
+    if (path === '/tasks/t1/knowledge/l2') {
+      if (req.method() !== 'GET' || searchParams.get('link_revision') !== '4' ||
+          searchParams.get('revision') !== '8' || searchParams.get('assignment_id') !== review.assignment_id)
+        errors.push('Incorrect comparison target')
+      if (compareStatus !== 200) return deny(compareStatus, 'changed')
+      return ok({ url: foreign ? 'https://untrusted.test/' : knowledge.origin + '/drafts/compare' })
     }
     if (path === '/tasks/t1/knowledge/handoffs') return ok({ url: knowledge.origin + '/confirm' })
     errors.push('Unknown route ' + path)
@@ -118,6 +145,8 @@ async function check(width) {
   await page.locator('[data-action=open]').first().click()
   await summary.waitFor()
   assert.equal(reads.length, 0)
+  await page.getByRole('button', { name: 'Отклонить комментарий' }).waitFor()
+  assert(!(await page.locator('#panel').textContent()).includes('Правка документа'))
   await summary.focus()
   await page.keyboard.press('Enter')
   await button('Подключить').click()
@@ -132,6 +161,56 @@ async function check(width) {
   assert((await box.textContent()).includes(first))
   assert.equal(await box.locator('img').count(), 0)
   await fit()
+  // Only the second document has a visible review. A comment is an independent tracker action.
+  assert.equal(await button(compare).count(), 0)
+  draft = review
+  await button('Обновить').click()
+  await box.getByText('Правка документа').waitFor()
+  assert.equal(await button(compare).count(), 1)
+  assert.equal(await page.locator('#delegation').getByText('Правка документа').count(), 0)
+  await fit()
+  await visit(compare)
+  assert.equal(visits.at(-1).pathname, '/drafts/compare')
+  assert(await button(compare).evaluate(button => document.activeElement === button))
+  assert.equal(decisions.length, 0)
+  const beforeComment = { reads: reads.length, writes: writes.length, visits: visits.length }
+  await page.getByRole('button', { name: 'Принять комментарий' }).click()
+  await page.locator('.proposal').getByText('Принято').waitFor()
+  assert.deepEqual(decisions, [{ decision: 'accept' }])
+  assert.deepEqual({ reads: reads.length, writes: writes.length, visits: visits.length }, beforeComment)
+  await summary.click()
+  await button(compare).waitFor()
+  const visitsBeforeDeny = visits.length
+  foreign = true
+  await button(compare).click()
+  await box.getByText('База знаний недоступна').waitFor()
+  assert.equal(await button(compare).count(), 0)
+  foreign = false
+  await button('Обновить').click()
+  compareStatus = 409
+  await button(compare).click()
+  await box.getByText('Версия изменилась.').waitFor()
+  assert(!(await box.textContent()).includes(first))
+  for (const invalid of [{ base_revision: 7 }, { status: 'stale' }, { assignment_id: '' }]) {
+    draft = { ...review, ...invalid }
+    await button('Обновить').click()
+    await ready()
+    assert.equal(await button(compare).count(), 0)
+  }
+  draft = review
+  await button('Обновить').click()
+  await button(compare).waitFor()
+  compareStatus = 404
+  draft = undefined
+  await button(compare).click()
+  await box.getByText('Объект недоступен.').waitFor()
+  assert.equal(visits.length, visitsBeforeDeny)
+  assert(!(await box.textContent()).includes('Правка документа'))
+  assert(!(await box.textContent()).includes('private'))
+  compareStatus = 200
+  await button('Обновить').click()
+  await ready()
+  assert.equal(await button(compare).count(), 0)
   await button('Далее').click()
   await box.getByText('Нет доступных документов').waitFor()
   await button('В начало').click()
@@ -191,10 +270,12 @@ async function check(width) {
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
   await ready()
   const release = Promise.withResolvers()
+  draft = review
   waiting = release
   const held = page.waitForRequest('**/tasks/t1/knowledge')
   await button('Обновить').click()
   await held
+  draft = undefined
   user = { user_id: 'u2', username: 'Bob' }
   project.role = 'viewer'
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
@@ -204,6 +285,8 @@ async function check(width) {
   assert(!(await box.textContent()).includes(first))
   await summary.click()
   await ready()
+  assert(!(await page.locator('#panel').textContent()).includes('Правка документа'))
+  assert.equal(await button(compare).count(), 0)
   assert.equal(await button('Связать документ').count(), 0)
   assert.equal(await button('Снять связь').count(), 0)
   await page.goto(site + '/#/OTHER/OTHER-1')

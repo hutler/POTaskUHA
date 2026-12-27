@@ -128,6 +128,7 @@ impl Actor {
             "whoami" | "capabilities" | "project.list" => true,
             // A projection uses the existing agent scope and excludes archived projects.
             "task.preview" => !self.archived && self.allows("task.get"),
+            "knowledge.attest" if !self.allows("assignment.submit") => false,
             "project.create" => self.admin,
             "assignment.claim" | "assignment.renew" | "assignment.submit" | "proposal.create"
                 if self.owner.is_none() =>

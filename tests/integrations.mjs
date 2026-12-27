@@ -7,6 +7,7 @@ import { resolve, join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { withProject, root, get, post, patch, cli, remote, tokenFile, mcp, send } from './e2e.mjs'
 import { configure, seedSources } from './sources.mjs'
+import { sources } from '../sdk/examples/knowledge-agent/sources.mjs'
 
 const live = process.env.POTASK_PILOT_HANDSHAKE === '1'
 const runTag = process.env.POTASK_PILOT_RUN ?? 'next'
@@ -56,6 +57,10 @@ await withProject(async ({owner,editor,p,file,base,noAccess})=>{
   const events=read('shnir').items
   const raw=read('smelter').items
   const b1=raw.find(b=>b.id===pilot.b1)
+  if(!live){
+    b1.pipeline_id='win64'
+    write('smelter',raw)
+  }
   write('shnir',[...events,events[0]])
   await post(base+'/connections/sync',editor.token,{},{fail:'forbidden'})
   const first=await sync()
@@ -145,6 +150,17 @@ await withProject(async ({owner,editor,p,file,base,noAccess})=>{
   const snapshot=await client.call('task_context',{task_id:task})
   const fact=kind=>snapshot.facts.find(f=>f.kind===kind)
   assert.equal(fact('verify_in').source.id,b.id)
+  if(!live){
+    const evidence=fact('verify_in')
+    const ref={instance_id:'ci',project:'tide',pipeline_id:'win64',run_id:b1.run_id,
+      attempt_id:b1.attempt_id,path:'Win64/Tide.exe',sha256:b1.package.sha256}
+    const knowledge={smelter:async()=>({...ref,allowed:true})}
+    const smelter={...ref,evidence_id:evidence.id}
+    assert.deepEqual((await sources({knowledge,smelter},evidence)).smelter,ref)
+    await assert.rejects(sources({knowledge,smelter:{...smelter,attempt_id:'try-2'}},evidence),
+      {code:'source_mismatch'})
+    console.log('M15 SDK: verified Smelter package from task_context OK')
+  }
   assert.equal(fact('ci_report').source.sha256,b.package.sha256)
   assert.equal(fact('observed_in').source.id,old.id)
   assert.equal(fact('duplicate_candidate').text,another.key)

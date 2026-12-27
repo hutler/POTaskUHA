@@ -92,8 +92,9 @@ function proposalCard(p: Proposal, edit: boolean) {
   ${p.reason ? `<p>Причина · ${x(p.reason)}</p>` : ''}
   ${
     decision
-      ? `<div class="row right"><button data-action="reject" data-id="${x(p.id)}">Отклонить</button>
-    <button class="primary" data-action="accept" data-id="${x(p.id)}">${icon('qa')}Принять</button></div>`
+      ? `<small>После принятия комментарий появится в обсуждении задачи.</small>
+    <div class="row wrap right"><button data-action="reject" data-id="${x(p.id)}">Отклонить комментарий</button>
+    <button class="primary" data-action="accept" data-id="${x(p.id)}">${icon('qa')}Принять комментарий</button></div>`
       : ''
   }
  </article>`
@@ -149,7 +150,7 @@ async function delegateDialog(goal = '') {
 function denialDialog(action: string, id: string) {
   const cancel = action === 'cancelJob'
   modal(
-    cancel ? 'Отменить поручение' : 'Отклонить предложение',
+    cancel ? 'Отменить поручение' : 'Отклонить комментарий',
     `<form data-form="${action}" data-id="${x(id)}">
   <label>Причина<textarea name="reason" autofocus required></textarea></label>${saveButtons('Подтвердить')}</form>`,
   )

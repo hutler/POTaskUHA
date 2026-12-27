@@ -62,6 +62,7 @@ cargo build --locked --workspace
 | [Контракты v1](docs/PROTOCOL.md) | HTTP, CLI, MCP, события, сверка сборок и перенос из Jira |
 | [Работа с агентами](docs/AGENTS-AI.md) | Поручения, предложения, установка, сопровождение и SDK |
 | [Интеграция с SHARillA](docs/SHARILLA.md) | [Локальная сверка M13](docs/ACCEPTANCE-M13.md) и [адаптер трекера M14](docs/KNOWLEDGE.md). Совместная приёмка связей ожидает поддержки моста в SHARillA |
+| [Правка по поручению M15](docs/KNOWLEDGE-ASSIGNMENTS.md) | [Пример SDK](docs/KNOWLEDGE-AGENT.md), проверка аренды и раздельное рассмотрение правки и комментария. Для работы нужен API черновиков SHARillA |
 
 План с номерами задач доступен в репозитории. Рабочая очередь Beads хранится отдельно. В среде разработки с подключённой базой её можно открыть через `bd ready --type task` и `bd show <id>`.
 

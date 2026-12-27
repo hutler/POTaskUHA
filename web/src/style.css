@@ -658,6 +658,14 @@ task-knowledge section > .row + div {
 task-knowledge .grow {
   flex: 1 1 155px;
 }
+.knowledge-draft {
+  flex: 1 0 100%;
+  padding: 12px;
+  border: 1px solid #e2def7;
+  border-radius: 9px;
+  background: #f3f2fc;
+  color: #54478a;
+}
 task-knowledge code {
   display: block;
   margin-bottom: 12px;

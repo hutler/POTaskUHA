@@ -10,6 +10,7 @@ import { createServer, request } from 'node:https'
 import { createServer as tcpServer } from 'node:net'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
+import { verifyDrafts } from './knowledge-drafts.mjs'
 import {
   withProject, server, startServer, stopChild, cli, local, remote, get, post, patch, send, temp, root,
 } from './e2e.mjs'
@@ -78,6 +79,7 @@ await withProject(async ({ owner, editor, p, base }, binary) => {
   const seen = new Map()
   const handoffs = new Map()
   const registry = new Map([[item.link_id, item]])
+  const drafts = { enabled: false }
   let mode = 'ok', calls = 0, pending, release
   let editorBinding, viewerBinding
   const peerServer = createServer({ ...peerTls, requestCert: true, rejectUnauthorized: true }, async (req, res) => {
@@ -101,6 +103,7 @@ await withProject(async ({ owner, editor, p, base }, binary) => {
     if (ctx.op === 'capabilities') {
       assert.deepEqual(data, {})
       fields.operations = [...contract.knowledge.slice(1), 'pinned']
+      if (drafts.enabled) fields.operations.push('drafts')
       if (mode === 'unknown') reply.version++
     } else {
       const { binding_id, generation, task_id } = data
@@ -116,6 +119,10 @@ await withProject(async ({ owner, editor, p, base }, binary) => {
         reply.data = {}
       } else if (ctx.op === 'links.list') {
         fields.items = binding_id === viewerBinding?.binding_id || data.cursor ? [] : [...registry.values()]
+        if (drafts.visible && fields.items.length) {
+          assert.equal(data.include_drafts, true)
+          fields.items = [{ ...item, draft: drafts.visible }]
+        }
         fields.next_cursor = fields.items.length ? 'more' : null
         if (mode === 'extra') fields.items = [{ ...item, body: 'private' }]
         if (mode === 'wrong_task') fields.task_id = 'foreign'
@@ -129,6 +136,10 @@ await withProject(async ({ owner, editor, p, base }, binary) => {
           link_id: data.link_id, revision: mode === 'stale' ? 8 : 7, link_revision: data.link_revision,
           path: mode === 'redirect' ? '//another.invalid/' : '/integrations/potask/links/doc/7',
         })
+        if (data.assignment_id) {
+          fields.draft = drafts.visible
+          fields.path += '/drafts/' + data.assignment_id
+        }
       } else {
         assert.equal(ctx.op, 'links.handoff')
         assert.equal(data.task_revision, task.revision)
@@ -230,6 +241,8 @@ await withProject(async ({ owner, editor, p, base }, binary) => {
     assert.deepEqual((await get(links + '?cursor=more', editor.token)).items, [])
     const open = links + '/doc?link_revision=4&revision=7'
     assert.equal((await get(open, editor.token)).url, config.web_origin + '/integrations/potask/links/doc/7')
+    await verifyDrafts({owner, editor, p, base, card, task, links, item, open, pair, editorBinding,
+      peerCall, drafts, webOrigin: config.web_origin})
     mode = 'unavailable'
     await get(open, editor.token, hidden)
     mode = 'stale'

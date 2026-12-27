@@ -16,6 +16,7 @@ pub const AGENT_OPERATIONS: &[&str] = &[
     "assignment.claim",
     "assignment.renew",
     "assignment.submit",
+    "knowledge.attest",
     "proposal.create",
     "task.search",
     "board.get",
@@ -68,7 +69,9 @@ pub fn may_use(op: &str, role: &str) -> bool {
         "task.create" | "task.update" | "task.transition" | "comment.add" | "comment.update"
         | "link.add" | "link.remove" | "attachment.add" | "task.move" | "assignment.create"
         | "assignment.cancel" | "assignment.claim" | "assignment.renew" | "assignment.submit"
-        | "proposal.create" | "proposal.decide" => ROLES.contains(&role) && role != "viewer",
+        | "knowledge.attest" | "proposal.create" | "proposal.decide" => {
+            ROLES.contains(&role) && role != "viewer"
+        }
         _ => false,
     }
 }

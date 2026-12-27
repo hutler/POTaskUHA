@@ -4,6 +4,9 @@ use serde_json::{Value, json};
 use tempfile::TempDir;
 use uuid::Uuid;
 
+#[path = "knowledge/attempts.rs"]
+mod attempts;
+
 const PASSWORD: &str = "a test user's password";
 
 fn key() -> String {

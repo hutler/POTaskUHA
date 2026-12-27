@@ -93,6 +93,8 @@ fn sanitize(root: &Path) -> Result<()> {
         PRAGMA secure_delete=ON;
         PRAGMA temp_store=MEMORY;
         BEGIN IMMEDIATE;
+        DROP TRIGGER IF EXISTS knowledge_owner_revoked;
+        DROP TABLE IF EXISTS knowledge_attempts;
         DROP TABLE IF EXISTS knowledge_bindings;
         DROP TABLE IF EXISTS knowledge_receipts;
         UPDATE assignments SET generation=generation+1,agent=NULL,status='queued',lease_until=NULL

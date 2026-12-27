@@ -37,6 +37,7 @@ pub const SCHEMA_VERSION: i64 = 6;
 pub struct Store {
     root: PathBuf,
     writer: Arc<Mutex<()>>,
+    knowledge_enabled: Arc<std::sync::atomic::AtomicBool>,
     idle: Arc<Mutex<Vec<Connection>>>,
     quota: u64,
 }
@@ -221,6 +222,7 @@ impl Store {
         Ok(Self {
             root: root.to_owned(),
             writer: Arc::default(),
+            knowledge_enabled: Arc::default(),
             idle: Arc::default(),
             quota,
         })

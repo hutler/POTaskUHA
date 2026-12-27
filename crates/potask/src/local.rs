@@ -250,6 +250,9 @@ async fn start_with(
         eprintln!("SHARillA отключена. Проверьте конфигурацию адаптера и выделенный порт.");
         None
     });
+    if adapter.is_none() {
+        crate::knowledge::disable(&store);
+    }
     let transport = adapter.as_ref().map(|(transport, _)| transport.clone());
     eprintln!("POTaskUHA {} https://{addr}", env!("CARGO_PKG_VERSION"));
     axum_server::from_tcp_rustls(listener, config)

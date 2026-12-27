@@ -15,6 +15,7 @@ interface KnowledgeLink {
   title: string
   mode: 'live' | 'pinned'
   revision: number
+  draft?: { assignment_id: string; base_revision: number; status: 'review' }
 }
 interface KnowledgePage {
   items: KnowledgeLink[]
@@ -39,7 +40,7 @@ class TaskKnowledge extends HTMLElement {
   private links = this.task ? taskPath(this.task.id) + '/knowledge' : ''
   private fold!: HTMLDetailsElement
   private body!: HTMLElement
-  private returnTo?: { action: 'open' | 'link' | 'unlink'; row: number }
+  private returnTo?: { action: 'open' | 'compare' | 'link' | 'unlink'; row: number }
 
   connectedCallback() {
     if (this.dataset.project) this.task = null
@@ -184,6 +185,12 @@ class TaskKnowledge extends HTMLElement {
     one('[data-cancel]', this.body).onclick = () => this.load('revoke', generation)
   }
 
+  private draft(item: KnowledgeLink) {
+    const d = item.draft
+    if (d?.status === 'review' && typeof d.assignment_id === 'string' && d.assignment_id.trim() &&
+        Number.isSafeInteger(d.base_revision) && d.base_revision > 0 && d.base_revision === item.revision) return d
+  }
+
   private showLinks(pair: KnowledgePair, page: KnowledgePage, ttl: number, cursor?: string) {
     const manage = page.can_manage && writable()
     const rows = page.items.map((item, index) => `<article class="row wrap line">
@@ -191,6 +198,11 @@ class TaskKnowledge extends HTMLElement {
       <small>${item.mode === 'pinned' ? 'Закреплена' : 'Текущая'} · r${x(item.revision)}</small></div>
       <button data-open aria-describedby="knowledge-row-${index}">Открыть</button>
       ${manage ? `<button class="plain" data-unlink aria-describedby="knowledge-row-${index}">Снять связь</button>` : ''}
+      ${this.draft(item) ? `<div class="knowledge-draft row wrap">
+        <div class="grow"><b>Правка документа</b>
+        <small>На основе r${x(item.revision)} · Решение о публикации принимается в базе знаний.</small></div>
+        <button data-compare="${index}" aria-describedby="knowledge-row-${index}">Сравнить в SHARillA</button>
+      </div>` : ''}
       </article>`).join('')
     this.display(`${rows || '<p>Нет доступных документов</p>'}
       <div class="row wrap">
@@ -207,6 +219,7 @@ class TaskKnowledge extends HTMLElement {
     bind('[data-first]', () => this.refresh())
     bind('[data-next]', () => this.load(undefined, undefined, page.next_cursor!))
     bind('[data-open]', (_, i) => this.visit('open', page.items[i], i))
+    bind('[data-compare]', (button, i) => this.visit('compare', page.items[Number(button.dataset.compare)], i))
     bind('[data-link]', (button) => this.confirm(button, 'Выберите документ в SHARillA и подтвердите связь с задачей.', () => this.visit('link')))
     bind('[data-unlink]', (button, i) => this.confirm(button, 'Подтвердите снятие связи в SHARillA. Документ и задача сохранятся.', () => this.visit('unlink', page.items[i], i)))
     this.bindRevoke(pair)
@@ -238,13 +251,22 @@ class TaskKnowledge extends HTMLElement {
     one('.primary', box).focus()
   }
 
-  private visit(intent: 'link' | 'unlink' | 'open', item?: KnowledgeLink, row = 0) {
+  private visit(intent: 'link' | 'unlink' | 'open' | 'compare', item?: KnowledgeLink, row = 0) {
     return this.perform(async (signal) => {
-      const result = await (intent === 'open'
-        ? request<{ url: string }>(`${this.links}/${enc(item!.link_id)}?link_revision=${item!.link_revision}&revision=${item!.revision}`,
-            'GET', undefined, undefined, signal)
-        : request<{ url: string }>(this.links + '/handoffs', 'POST',
-            { intent, link_id: item?.link_id, link_revision: item?.link_revision }, this.task!.revision, signal))
+      let result: { url: string }
+      if (intent === 'open' || intent === 'compare') {
+        if (!item) return this.retry('Объект недоступен.')
+        const query = new URLSearchParams({ link_revision: String(item.link_revision), revision: String(item.revision) })
+        if (intent === 'compare') {
+          const draft = this.draft(item)
+          if (!draft) return this.retry('Объект недоступен.')
+          query.set('assignment_id', draft.assignment_id)
+        }
+        result = await request(`${this.links}/${enc(item.link_id)}?${query}`, 'GET', undefined, undefined, signal)
+      } else {
+        result = await request(this.links + '/handoffs', 'POST',
+          { intent, link_id: item?.link_id, link_revision: item?.link_revision }, this.task!.revision, signal)
+      }
       signal.throwIfAborted()
       const url = new URL(result.url)
       if (url.protocol !== 'https:' || url.origin !== this.peer.origin || url.username || url.password) throw new Error()

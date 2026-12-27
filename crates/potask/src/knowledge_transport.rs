@@ -259,7 +259,11 @@ impl Transport {
         serde_json::from_slice(&body).ok()
     }
 
-    pub(crate) fn listen(&self, router: Router) -> Result<JoinHandle<()>> {
+    pub(crate) fn listen(
+        &self,
+        router: Router,
+        on_disable: impl FnOnce() + Send + 'static,
+    ) -> Result<JoinHandle<()>> {
         let socket = std::net::TcpListener::bind(self.0.settings.listen)
             .map_err(|_| Fault::new("listen_unavailable", "Порт SHARillA недоступен"))?;
         socket.set_nonblocking(true).map_err(|_| invalid())?;
@@ -271,7 +275,11 @@ impl Transport {
             let mut monitor = tokio::time::interval(Duration::from_millis(500));
             loop {
                 tokio::select! {
-                    _ = monitor.tick() => if !transport.active() { break; },
+                    _ = monitor.tick() => if !transport.active() {
+                        workers.shutdown().await;
+                        let _ = tokio::task::spawn_blocking(on_disable).await;
+                        break;
+                    },
                     Some(_) = workers.join_next(), if !workers.is_empty() => (),
                     accepted = listener.accept() => {
                         let Ok((socket, _)) = accepted else { break };
@@ -474,7 +482,7 @@ mod tests {
                 }
             }),
         );
-        let listener = server.listen(endpoint).unwrap();
+        let listener = server.listen(endpoint, || {}).unwrap();
         let msg = json!({"command":"echo"});
         assert_eq!(client.call(msg.clone()).await.unwrap(), msg);
         for command in ["redirect", "large", "stall"] {
@@ -509,7 +517,7 @@ mod tests {
         let (a, b) = pair();
         let server = load(&b);
         let listener = server
-            .listen(Router::new().fallback(|| async { Json(json!({})) }))
+            .listen(Router::new().fallback(|| async { Json(json!({})) }), || {})
             .unwrap();
         let endpoint = format!("{}{}", load(&a).origin(), RPC);
         let pem = |name| fs::read(a.path().join("sharilla").join(name)).unwrap();
@@ -567,7 +575,7 @@ mod tests {
                 Json(json!({"title":"late response"}))
             }),
         );
-        let listener = server.listen(endpoint).unwrap();
+        let listener = server.listen(endpoint, || {}).unwrap();
         assert!(client.call(json!({})).await.is_err());
         assert!(!client.active());
         assert!(client.call(json!({})).await.is_err());
