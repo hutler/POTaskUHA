@@ -85,6 +85,7 @@ step('License inventory and negative fixture', () => {
   inventory.forEach(review)
 })
 run('node tests/sdk.mjs')
+run('node --test tests/sharilla-contract.mjs')
 run('node web/node_modules/typescript/bin/tsc --noEmit --strict sdk/v1/types.d.ts')
 run('cargo fmt --all -- --check')
 run('cargo clippy --locked --workspace --all-targets -- -D warnings')
