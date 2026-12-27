@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { release } from 'node:os'
 import { performance } from 'node:perf_hooks'
-import { checked, nodeCount, rustCount } from './ci-reports.mjs'
+import { checked, nodeCount, rustCount, webLicenses } from './ci-reports.mjs'
 
 const report = {
   system: process.platform, architecture: process.arch, release: release(),
@@ -78,10 +78,7 @@ step('License inventory and negative fixture', () => {
       if (!source) assert.equal(license, 'MIT', name)
       return { type: 'cargo', name, version, license }
     }),
-    ...Object.entries(web.packages).map(([name, p]) => {
-      if (!name) assert.equal(p.license, 'MIT')
-      return { type: 'npm', name: name || p.name, version: p.version, license: p.license }
-    }),
+    ...webLicenses(web.packages, manifest.packages.find(p => p.name === 'potask' && !p.source)?.version),
   ]
   writeFileSync('target/ci/licenses.json', JSON.stringify(inventory, null, 2) + '\n')
   inventory.forEach(review)

@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { checked, ciSteps, nodeCount, rustCount, stage } from './ci-reports.mjs'
+import { checked, ciSteps, nodeCount, rustCount, stage, webLicenses } from './ci-reports.mjs'
 import { archive } from '../sdk/bundle.mjs'
 
 test('F17 requires real tests, including the selected WAL test', () => {
@@ -28,6 +28,11 @@ test('F17 never echoes raw command output on a failure', () => {
 })
 
 test('F17 rejects partial and sensitive reports and stages no raw ZIP or database', t => {
+  const { packages } = JSON.parse(readFileSync(new URL('../web/package-lock.json', import.meta.url)))
+  const web = webLicenses(packages, '1.2.3')
+  assert.equal(web.find(p => p.name === 'potask-web').version, packages[''].version ?? '1.2.3')
+  assert.equal(web.find(p => p.name === 'node_modules/typescript').version, packages['node_modules/typescript'].version)
+  assert.throws(() => webLicenses({ ...packages, 'node_modules/unknown': { license: 'MIT' } }, '1.2.3'), /Missing package version/)
   const root = mkdtempSync(join(tmpdir(), 'potask-ci-check-'))
   t.after(() => rmSync(root, { recursive: true, force: true, maxRetries: 3 }))
   const write = (file, value) => writeFileSync(join(root, file), JSON.stringify(value))

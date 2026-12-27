@@ -78,6 +78,20 @@ function sequence(steps, field, expected, passed) {
 
 const digest = bytes => createHash('sha256').update(bytes).digest('hex')
 
+// The private web root ships inside potask and has no independent npm version.
+// Never substitute the application version for an unversioned dependency.
+export function webLicenses(packages, applicationVersion) {
+  return Object.entries(packages).map(([name, p]) => {
+    if (!name) {
+      assert.equal(p.name, 'potask-web')
+      assert.equal(p.license, 'MIT')
+    }
+    const version = name ? p.version : p.version ?? applicationVersion
+    assert(version, 'Missing package version in web inventory')
+    return { type: 'npm', name: name || p.name, version, license: p.license }
+  })
+}
+
 // Keep this independent of the runner so removing a command from ci.mjs
 // cannot silently shorten the acceptance suite. CI always enables Chrome.
 export function ciSteps(host) {
