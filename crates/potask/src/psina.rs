@@ -70,16 +70,59 @@ fn set(response: &mut Response, name: &str, id: &str) -> Result<()> {
     Ok(())
 }
 
+fn trusted_host(addr: SocketAddr, origin: &str, lan: bool) -> Option<String> {
+    if !lan && addr.ip().is_loopback() && origin == format!("https://{addr}") {
+        return Some(addr.to_string());
+    }
+    if lan
+        && matches!(addr.ip(), std::net::IpAddr::V4(ip) if ip.is_private())
+        && addr.port() == 8445
+        && origin == "https://tasks.studio.test:8445"
+    {
+        return Some("tasks.studio.test:8445".to_owned());
+    }
+    None
+}
+
+#[test]
+fn explicit_lan_only() {
+    let host = "https://tasks.studio.test:8445";
+    let ok = |addr: &str, url, enabled| trusted_host(addr.parse().unwrap(), url, enabled).is_some();
+    assert!(ok("192.168.56.10:8445", host, true));
+    assert!(ok("127.0.0.5:7445", "https://127.0.0.5:7445", false));
+    assert!(!ok("192.168.56.10:8445", host, false));
+    assert!(!ok(
+        "192.168.56.10:8445",
+        "https://other.studio.test:8445",
+        true
+    ));
+    for ip in [
+        "0.0.0.0:8445",
+        "192.0.2.1:8445",
+        "127.0.0.1:8445",
+        "10.1.1.1:8446",
+        "[::]:8445",
+    ] {
+        assert!(!ok(ip, host, true));
+    }
+}
+
 impl Supervisor {
+    pub fn lan(&self) -> bool {
+        self.host == "tasks.studio.test:8445"
+    }
+
     pub fn connect(store: &Store, addr: SocketAddr) -> Result<Option<Self>> {
         let Some(origin) = std::env::var_os("POTASK_PSINA_ORIGIN") else {
             return Ok(None);
         };
-        if !addr.ip().is_loopback()
-            || origin != format!("https://{addr}").as_str()
-            || std::io::stdin().is_terminal()
-            || std::io::stdout().is_terminal()
-        {
+        let host = trusted_host(
+            addr,
+            origin.to_str().ok_or_else(denied)?,
+            std::env::var("POTASK_PSINA_LAN").as_deref() == Ok("1"),
+        )
+        .ok_or_else(denied)?;
+        if std::io::stdin().is_terminal() || std::io::stdout().is_terminal() {
             return Err(Fault::input(
                 "Для PSina нужен локальный сервер с закрытыми каналами",
             ));
@@ -87,7 +130,7 @@ impl Supervisor {
         let (output, mut rx) = mpsc::channel::<Value>(64);
         let pending = Pending::default();
         let server = Self {
-            host: addr.to_string(),
+            host,
             output: output.clone(),
             pending: pending.clone(),
         };

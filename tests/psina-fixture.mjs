@@ -16,7 +16,7 @@ export { exchange }
 const { bridge } = await from('adapters/potask/bridge.mjs')
 const digest = data => createHash('sha256').update(data).digest('hex')
 
-export async function fixture({lab,db,connect,host,peerName,check=()=>{},tls=name=>readFileSync(join(db.root,'tls',name+'.pem'))}) {
+export async function fixture({lab,db,connect,host,peerName,clientOrigin,check=()=>{},tls=name=>readFileSync(join(db.root,'tls',name+'.pem'))}) {
   const probe = createServer().listen(0, host)
   await once(probe, 'listening')
   const origin = 'https://' + host + ':' + probe.address().port
@@ -58,8 +58,10 @@ export async function fixture({lab,db,connect,host,peerName,check=()=>{},tls=nam
     const adapter=bridge({installation,call:server.call,team_id})
     const site=await connect({peerName,kind:'potaskuha',installation,local_id:owner,local_project:project,
       targets:[team],adapter,prove:async()=>adapter.identify((await api('/auth/login',null,user)).token),
-      redirectUri:origin+'/callback',logoutUri:origin+'/backchannel'})
-    server.attach(site,adapter)
+      redirectUri:(clientOrigin??origin)+'/callback',logoutUri:(clientOrigin??origin)+'/backchannel'})
+    // In a LAN pilot provision only on loopback. The operator binds the
+    // registered HTTPS client after this bootstrap listener has stopped.
+    if (!clientOrigin) server.attach(site,adapter)
     await site.setMode('pilot')
     await api('/whoami',token,null,true)
     await api('/auth/login',null,user,true)

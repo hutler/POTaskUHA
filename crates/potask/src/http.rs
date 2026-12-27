@@ -87,6 +87,24 @@ fn session(h: &HeaderMap, authority: Option<&str>, op: &Operation) -> Result<(St
 async fn execute(server: Server, req: Request, id: &str) -> Result<Response> {
     let (parts, body) = req.into_parts();
     let path = parts.uri.path();
+    // Only the managed web routes and bundled static UI are exposed on the pilot LAN.
+    if server.psina.as_ref().is_some_and(|p| p.lan()) {
+        if path == "/api/v1/whoami" {
+            return Err(Fault::new("unauthenticated", "Войдите через PSina"));
+        }
+        let expected = "tasks.studio.test:8445";
+        let authority = parts.uri.authority().map(|a| a.as_str());
+        let header = get(&parts.headers, "host");
+        if authority.or(header) != Some(expected)
+            || header.is_some_and(|h| h != expected)
+            || !(matches!(
+                path,
+                "/" | "/app.js" | "/style.css" | "/health" | "/callback" | "/backchannel"
+            ) || path.starts_with("/psina/"))
+        {
+            return Err(Fault::new("forbidden", "Недоступно в сетевом пилоте"));
+        }
+    }
     if let Some(psina) = &server.psina
         && (path.starts_with("/psina/") || matches!(path, "/callback" | "/backchannel"))
     {

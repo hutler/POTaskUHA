@@ -30,9 +30,12 @@ async function open(path) {
   const fields = ['origin','dataDir','binary','binarySha256','psinaRoot','issuer','adapterOrigin','caFile',
     'certificateFile','keyFile','clientId','clientSecretFile','installation','project','localProject','team','policyFile']
   fields.push('mode','inventoryId')
+  if (Object.hasOwn(config,'lanIp')) fields.push('lanIp')
   check(Object.keys(config).length === fields.length + 2 && fields.every(key => text(config[key])))
   const local = origin(config.origin)
-  check(isIP(local.hostname) === 4 && local.hostname.startsWith('127.') && local.port &&
+  check(config.lanIp !== undefined ? config.origin === 'https://tasks.studio.test:8445' &&
+    config.issuer === 'https://psina.studio.test:8443' && config.adapterOrigin === 'https://psina.studio.test:8444' :
+    isIP(local.hostname) === 4 && local.hostname.startsWith('127.') && local.port &&
     local.hostname !== origin(config.issuer).hostname && local.hostname !== origin(config.adapterOrigin).hostname)
   const links = new Map()
   const users = new Set()
@@ -70,7 +73,7 @@ async function open(path) {
   const redirectUri = config.origin + '/callback'
   const rp = await createClient({issuer,clientId,clientSecret,redirectUri,ca})
   const send = createTransport({origin:config.adapterOrigin,installation,cert,key,ca})
-  const server = await launchManaged({binary,dataDir,origin:config.origin})
+  const server = await launchManaged({binary,dataDir,origin:config.origin,lanIp:config.lanIp})
   let client
   try {
     const adapter = bridge({installation,call:server.call,team_id})

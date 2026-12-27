@@ -109,12 +109,17 @@ function browserSession(origin, site, adapter) {
   } }
 }
 
-export async function launchManaged({ binary, dataDir, origin, onDenied = () => {} }) {
+import { isIPv4 } from 'node:net'
+export async function launchManaged({ binary, dataDir, origin, lanIp, onDenied = () => {} }) {
   const url = new URL(origin)
-  requireAccess(url.origin === origin && url.protocol === 'https:' && url.port && url.hostname.startsWith('127.'))
-  const child = spawn(binary, ['serve', '--listen', url.host, '--data-dir', dataDir], {
+  const lan = lanIp !== undefined
+  requireAccess(lan ? origin === 'https://tasks.studio.test:8445' && isIPv4(lanIp) &&
+    /^(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.)/.test(lanIp) :
+    url.origin === origin && url.protocol === 'https:' && url.port && isIPv4(url.hostname) && url.hostname.startsWith('127.'))
+  const listen = lan ? lanIp + ':8445' : url.host
+  const child = spawn(binary, ['serve', '--listen', listen, '--data-dir', dataDir], {
     stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true,
-    env: { ...process.env, POTASK_PSINA_ORIGIN: origin },
+    env: { ...process.env, POTASK_PSINA_ORIGIN: origin, POTASK_PSINA_LAN: lan ? "1" : "0" },
   })
   let web, ready = false, closed = false
   const pending = new Map()
@@ -129,7 +134,7 @@ export async function launchManaged({ binary, dataDir, origin, onDenied = () => 
   }
   child.stdin.on('error', () => child.kill())
   createInterface({ input: child.stderr }).on('line', line => {
-    if (line.startsWith('POTaskUHA ') && line.endsWith(' ' + origin)) ready = true
+    if (line.startsWith('POTaskUHA ') && line.endsWith(' https://' + listen)) ready = true
   })
   child.once('close', () => {
     closed = true
