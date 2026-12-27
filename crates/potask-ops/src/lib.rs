@@ -1,4 +1,5 @@
 //! The same descriptor drives routing, CLI validation and MCP tool schemas.
+pub mod bridge;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
@@ -17,6 +18,7 @@ pub struct Operation {
 pub static CATALOG: LazyLock<Vec<Operation>> = LazyLock::new(|| {
     [
         include_str!("../../../schemas/v1/operations.json"),
+        include_str!("../../../schemas/v1/knowledge.json"),
         include_str!("../../../schemas/v1/planning.json"),
         include_str!("../../../schemas/v1/feed.json"),
         include_str!("../../../schemas/v1/evidence.json"),
@@ -88,6 +90,7 @@ pub fn kind(k: &str) -> &'static str {
         "archived" | "preview" | "qa_required" | "shared" | "blocked" => "boolean",
         "estimate" | "ttl_seconds" | "expected_revision" | "limit" | "since" | "generation"
         | "budget" | "task_revision" | "size" | "passed" | "failed" | "skipped" => "integer",
+        "revision" | "link_revision" => "integer",
         "mapping" | "action" | "query" => "object",
         "grants" | "scopes" | "labels" | "missing" | "evidence_ids" => "array",
         _ => "string",

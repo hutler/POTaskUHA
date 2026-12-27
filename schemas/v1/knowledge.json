@@ -1,0 +1,72 @@
+[
+  {
+    "name": "knowledge.status",
+    "method": "GET",
+    "path": "/projects/{project_id}/knowledge/pairing",
+    "mcp": false,
+    "output": "knowledge_pairing",
+    "fields": []
+  },
+  {
+    "name": "knowledge.start",
+    "method": "POST",
+    "path": "/projects/{project_id}/knowledge/pairing/start",
+    "mcp": false,
+    "output": "knowledge_pairing",
+    "fields": []
+  },
+  {
+    "name": "knowledge.confirm",
+    "method": "POST",
+    "path": "/projects/{project_id}/knowledge/pairing/confirm",
+    "mcp": false,
+    "output": "knowledge_pairing",
+    "fields": [
+      "generation"
+    ]
+  },
+  {
+    "name": "knowledge.revoke",
+    "method": "POST",
+    "path": "/projects/{project_id}/knowledge/pairing/revoke",
+    "mcp": false,
+    "output": "knowledge_pairing",
+    "fields": [
+      "generation"
+    ]
+  },
+  {
+    "name": "knowledge.list",
+    "method": "GET",
+    "path": "/projects/{project_id}/tasks/{task_id}/knowledge",
+    "mcp": false,
+    "output": "knowledge_links",
+    "fields": [
+      "cursor?"
+    ]
+  },
+  {
+    "name": "knowledge.open",
+    "method": "GET",
+    "path": "/projects/{project_id}/tasks/{task_id}/knowledge/{link_id}",
+    "mcp": false,
+    "output": "knowledge_url",
+    "fields": [
+      "link_revision",
+      "revision"
+    ]
+  },
+  {
+    "name": "knowledge.handoff",
+    "method": "POST",
+    "path": "/projects/{project_id}/tasks/{task_id}/knowledge/handoffs",
+    "mcp": false,
+    "output": "knowledge_url",
+    "fields": [
+      "intent",
+      "expected_revision",
+      "link_id?",
+      "link_revision?"
+    ]
+  }
+]
