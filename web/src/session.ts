@@ -209,7 +209,9 @@ async function checkAccess() {
   }
   const visible = await items<Project>('/projects')
   const p = visible.find((p) => p.id === project?.id)
-  if (project && (!p || p.role !== project.role || p.archived !== project.archived)) {
+  if (project && (!p || p.role !== project.role || p.archived !== project.archived
+    || p.knowledge?.origin !== project.knowledge?.origin || p.knowledge?.peer_id !== project.knowledge?.peer_id
+    || p.knowledge?.space_id !== project.knowledge?.space_id)) {
     clearProject()
     await reload()
   }
@@ -269,6 +271,7 @@ function renderApp() {
       <nav aria-label="Проект">${menu}
       ${me!.admin ? `<button data-action="project">${icon('add')}Новый проект</button>` : ''}</nav>
       <div class="profile row">${initials(me!.username)}<div class="grow">${x(me!.username)}<small>${project ? x(roles[project.role]) : 'Нет проекта'}</small></div>
+        ${projects.some(p => p.knowledge && !p.archived) ? `<button data-action="knowledgeProfile" title="Подключения SHARillA" aria-label="Подключения SHARillA">${icon('link')}</button>` : ''}
         <button data-action="logout" title="Выйти" aria-label="Выйти">${icon('logout')}</button>
       </div>
     </aside>

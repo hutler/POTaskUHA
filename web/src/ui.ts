@@ -75,6 +75,8 @@ async function actionFor(button: HTMLElement) {
       return showAuth(true)
     case 'logout':
       return logout()
+    case 'knowledgeProfile':
+      return knowledgeProfile()
     case 'menu':
       return menuToggle()
     case 'close':

@@ -10,6 +10,7 @@ interface Project {
   archived: boolean
   revision: number
   role: Role
+  knowledge?: { origin: string; peer_id: string; space_id: string }
 }
 interface Team {
   id: string
@@ -127,7 +128,7 @@ class RequestError extends Error {
     super(messages[code] || msg || code)
   }
 }
-async function request<T>(path: string, method = 'GET', body?: unknown, revision?: number): Promise<T> {
+async function request<T>(path: string, method = 'GET', body?: unknown, revision?: number, signal?: AbortSignal): Promise<T> {
   const headers: Record<string, string> = {}
   if (method !== 'GET') {
     headers['X-Potask'] = '1'
@@ -135,13 +136,13 @@ async function request<T>(path: string, method = 'GET', body?: unknown, revision
     if (body !== undefined) headers['Content-Type'] = 'application/json'
     if (revision !== undefined) headers['If-Match'] = '"' + revision + '"'
   }
-  const options = { method, headers, cache: 'no-store' as const, body: JSON.stringify(body) }
+  const options = { method, headers, signal, cache: 'no-store' as const, body: JSON.stringify(body) }
   // Only retry a lost response when the operation has a stable replay key.
   let response: Response
   try {
     response = await fetch(apiRoot + path, options)
   } catch (e) {
-    if (!headers['Idempotency-Key']) throw e
+    if (signal?.aborted || !headers['Idempotency-Key']) throw e
     response = await fetch(apiRoot + path, options)
   }
   const envelope = await response.json()

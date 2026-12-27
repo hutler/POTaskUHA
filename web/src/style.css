@@ -638,10 +638,38 @@ details {
 details[open] > * + * {
   margin-top: 12px;
 }
-dialog > details {
+dialog > details,
+task-knowledge > details {
   padding: 13px 0;
   border-top: 1px solid var(--line);
   margin: 18px 0 6px;
+}
+task-knowledge {
+  display: block;
+}
+task-knowledge section {
+  padding: 12px;
+  background: var(--paper);
+  border-radius: 10px;
+}
+task-knowledge section > .row + div {
+  margin-top: 10px;
+}
+task-knowledge .grow {
+  flex: 1 1 155px;
+}
+task-knowledge code {
+  display: block;
+  margin-bottom: 12px;
+  color: var(--indigo);
+  font-size: 18px;
+  user-select: all;
+}
+.knowledge-confirm {
+  padding: 12px;
+  border: 1px solid var(--line);
+  background: white;
+  border-radius: 8px;
 }
 .prose {
   white-space: pre-wrap;

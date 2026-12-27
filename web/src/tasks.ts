@@ -225,6 +225,7 @@ function renderDetail(t: TaskView, events: Activity[]) {
     <div id="inspection">${qualityPane(t)}</div>
     <div id="delegation">${agentPane(t)}</div>
     ${note('Описание', t.description)}${note('Шаги воспроизведения', t.steps)}${note('Ожидалось', t.expected)}${note('Получилось', t.actual)}
+    ${project?.knowledge && !project.archived && !t.archived ? '<task-knowledge></task-knowledge>' : ''}
     ${t.parent_id ? `<p>Родитель · ${taskTag(parentTask || { id: t.parent_id, key: t.parent_id, title: 'Открыть', status: t.status })}</p>` : ''}
     ${t.children.length ? `<h3>Дочерние задачи</h3>${t.children.map((c) => `<p>${taskTag(c)}</p>`).join('')}` : ''}
     ${t.attachments.length || edit ? `<h3>Вложения</h3>${attachmentView(t)}${edit ? '<label class="file-picker">Добавить файл · до 25 МиБ<input type="file" id="attachment"></label>' : ''}` : ''}
