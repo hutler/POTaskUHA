@@ -8,6 +8,7 @@ pub const TRACKER: &[&str] = &[
     "pair.approve",
     "pair.revoke",
     "task.preview",
+    "knowledge.assignment_check",
 ];
 pub const KNOWLEDGE: &[&str] = &["links.list", "links.resolve", "links.handoff"];
 
@@ -28,6 +29,25 @@ pub struct Frame {
 
 pub fn identifier(s: &str) -> bool {
     super::valid_id(s)
+}
+
+/// Keep the user's consent generation separate from the worker's lease generation.
+pub fn assignment_check(data: &Value) -> bool {
+    let id = |k: &str| data[k].as_str().is_some_and(identifier);
+    let Some(fields) = data.as_object() else {
+        return false;
+    };
+    ["binding_id", "task_id", "assignment_id", "agent_id"]
+        .iter()
+        .all(|k| id(k))
+        && ["binding_generation", "generation", "task_revision"]
+            .iter()
+            .all(|k| data[*k].as_i64().is_some_and(|n| n > 0))
+        && match data["mode"].as_str() {
+            Some("prepare") => fields.len() == 10 && id("challenge_id") && id("attestation"),
+            Some("review") => fields.len() == 9 && id("attempt_ref"),
+            _ => false,
+        }
 }
 
 impl Frame {
@@ -88,7 +108,10 @@ mod tests {
                 .iter()
                 .filter(|row| row[0] == role)
                 .collect();
-            assert_eq!(examples.len(), methods.len() + 1);
+            assert_eq!(
+                examples.len(),
+                methods.len() + 1 + usize::from(role == "tracker")
+            );
             for name in methods.iter().copied().chain(["capabilities"]) {
                 let row = examples.iter().find(|row| row[1] == name).unwrap();
                 let raw = json!({"version":VERSION,"sender":"a","recipient":"b","request_id":"r","project_id":"p1","space_id":"s1","op":name,"data":row[2]});
@@ -107,6 +130,50 @@ mod tests {
                 req.version = 2;
                 assert!(!req.valid_request(methods));
             }
+        }
+    }
+
+    #[test]
+    fn assignment_checks_are_distinct_and_redacted() {
+        let wire: Value =
+            serde_json::from_str(include_str!("../../../schemas/v1/knowledge-bridge.json"))
+                .unwrap();
+        let rows: Vec<_> = wire["examples"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|row| row[1] == "knowledge.assignment_check")
+            .collect();
+        assert_eq!(rows.len(), 2);
+        for (row, mode, state) in [
+            (rows[0], "prepare", "running"),
+            (rows[1], "review", "submitted"),
+        ] {
+            let mut input = row[2].clone();
+            assert!(assignment_check(&input));
+            assert_eq!(input["mode"], mode);
+            assert_eq!(
+                row[3],
+                json!({
+                    "project_id":"p1","task_id":"t1","task_revision":5,
+                    "assignment_id":"a1","generation":2,"agent_id":"worker1",
+                    "status":state,"attempt_ref":"ref1"
+                })
+            );
+            for key in [
+                "generation",
+                "binding_generation",
+                "agent_id",
+                "task_id",
+                "task_revision",
+                "assignment_id",
+            ] {
+                let mut missing = input.clone();
+                missing.as_object_mut().unwrap().remove(key);
+                assert!(!assignment_check(&missing));
+            }
+            input["user_id"] = json!("impostor");
+            assert!(!assignment_check(&input));
         }
     }
 }

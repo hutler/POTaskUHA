@@ -6,7 +6,8 @@
     "pair.inspect",
     "pair.approve",
     "pair.revoke",
-    "task.preview"
+    "task.preview",
+    "knowledge.assignment_check"
   ],
   "knowledge": [
     "capabilities",
@@ -24,7 +25,8 @@
           "pair.inspect",
           "pair.approve",
           "pair.revoke",
-          "task.preview"
+          "task.preview",
+          "knowledge.assignment_check"
         ]
       }
     ],
@@ -69,6 +71,57 @@
         "title": "Пример",
         "status": "todo",
         "revision": 1
+      }
+    ],
+    [
+      "tracker",
+      "knowledge.assignment_check",
+      {
+        "mode": "prepare",
+        "binding_id": "b1",
+        "binding_generation": 1,
+        "task_id": "t1",
+        "task_revision": 5,
+        "assignment_id": "a1",
+        "generation": 2,
+        "agent_id": "worker1",
+        "challenge_id": "ch1",
+        "attestation": "proof1"
+      },
+      {
+        "project_id": "p1",
+        "task_id": "t1",
+        "task_revision": 5,
+        "assignment_id": "a1",
+        "generation": 2,
+        "agent_id": "worker1",
+        "status": "running",
+        "attempt_ref": "ref1"
+      }
+    ],
+    [
+      "tracker",
+      "knowledge.assignment_check",
+      {
+        "mode": "review",
+        "binding_id": "b2",
+        "binding_generation": 3,
+        "task_id": "t1",
+        "task_revision": 5,
+        "assignment_id": "a1",
+        "generation": 2,
+        "agent_id": "worker1",
+        "attempt_ref": "ref1"
+      },
+      {
+        "project_id": "p1",
+        "task_id": "t1",
+        "task_revision": 5,
+        "assignment_id": "a1",
+        "generation": 2,
+        "agent_id": "worker1",
+        "status": "submitted",
+        "attempt_ref": "ref1"
       }
     ],
     [
