@@ -241,7 +241,7 @@ async fn start_with(
                 "migration_required":version!=potask_store::SCHEMA_VERSION,"version":env!("CARGO_PKG_VERSION")}),
         );
     };
-    let store = Store::open(root).map_err(storage)?;
+    let store = Store::open_service(root).map_err(storage)?;
     // The listener handed off to Tokio must not block a runtime worker on accept.
     listener.set_nonblocking(true).map_err(|_| internal())?;
     let addr = listener.local_addr().map_err(|_| internal())?;

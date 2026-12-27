@@ -2,6 +2,7 @@
 //! process and independent snapshot readers. No network calls in transactions.
 mod account;
 pub mod backup;
+mod checkpoint;
 mod delegation;
 mod error;
 mod evidence;
@@ -36,7 +37,8 @@ pub const SCHEMA_VERSION: i64 = 6;
 #[derive(Clone)]
 pub struct Store {
     root: PathBuf,
-    writer: Arc<Mutex<()>>,
+    writer: Arc<Mutex<Option<Connection>>>,
+    checkpoint: Option<Arc<checkpoint::Worker>>,
     knowledge_enabled: Arc<std::sync::atomic::AtomicBool>,
     idle: Arc<Mutex<Vec<Connection>>>,
     quota: u64,
@@ -222,10 +224,21 @@ impl Store {
         Ok(Self {
             root: root.to_owned(),
             writer: Arc::default(),
+            checkpoint: None,
             knowledge_enabled: Arc::default(),
             idle: Arc::default(),
             quota,
         })
+    }
+
+    /// Keep the Windows service's WAL checkpoint I/O off the request thread.
+    /// Short-lived CLI, backup and recovery connections use SQLite defaults.
+    pub fn open_service(root: &Path) -> Result<Self> {
+        let mut store = Self::open(root)?;
+        if cfg!(windows) {
+            store.checkpoint = Some(Arc::new(checkpoint::Worker::start(root)?));
+        }
+        Ok(store)
     }
 
     // Check access before buffering a CSV. call() checks again inside the transaction.
@@ -259,18 +272,60 @@ impl Store {
                 "После восстановления запись и выдача поручений приостановлены.",
             ));
         }
-        let idle = self.idle.lock().map_err(|_| Error::internal())?.pop();
-        let mut db = match idle {
-            Some(db) => db,
-            None => connect(&self.root, false)?,
-        };
+        self.with_db(write, |db| self.request(db, write, op, token, input))
+    }
+
+    // Only reuse successfully committed connections. A new transaction
+    // authenticates every request, including every refresh of an SSE stream.
+    fn with_db<T>(
+        &self,
+        write: bool,
+        action: impl FnOnce(&mut Connection) -> Result<T>,
+    ) -> Result<(T, Duration, Duration)> {
         let start = std::time::Instant::now();
-        let _guard = if write {
+        let mut guard = if write {
             Some(self.writer.lock().map_err(|_| Error::internal())?)
         } else {
             None
         };
         let acquired = std::time::Instant::now();
+        let cached = match &mut guard {
+            Some(writer) => writer.take(),
+            None => self.idle.lock().map_err(|_| Error::internal())?.pop(),
+        };
+        let mut db = match cached {
+            Some(db) => db,
+            None => {
+                let db = connect(&self.root, false)?;
+                if write && self.checkpoint.is_some() {
+                    // Retain SQLite's inline safety net if the worker falls behind.
+                    db.pragma_update(None, "wal_autocheckpoint", 8192)?;
+                }
+                db
+            }
+        };
+        let result = action(&mut db)?;
+        if let Some(mut writer) = guard {
+            *writer = Some(db);
+            if let Some(worker) = &self.checkpoint {
+                worker.committed();
+            }
+        } else if let Ok(mut pool) = self.idle.lock()
+            && pool.len() < 16
+        {
+            pool.push(db);
+        }
+        Ok((result, acquired.duration_since(start), acquired.elapsed()))
+    }
+
+    fn request(
+        &self,
+        db: &mut Connection,
+        write: bool,
+        op: &str,
+        token: &str,
+        input: Value,
+    ) -> Result<Value> {
         let tx = db.transaction_with_behavior(if write {
             TransactionBehavior::Immediate
         } else {
@@ -303,16 +358,7 @@ impl Store {
         tx.commit()?;
         #[cfg(test)]
         crash_test::stop_at("after");
-        let held = acquired.elapsed();
-        drop(_guard);
-        // Keep only successfully committed connections. A new transaction
-        // authenticates every request, including every refresh of an SSE stream.
-        if let Ok(mut pool) = self.idle.lock()
-            && pool.len() < 16
-        {
-            pool.push(db);
-        }
-        Ok((result, acquired.duration_since(start), held))
+        Ok(result)
     }
 }
 

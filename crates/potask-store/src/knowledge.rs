@@ -385,38 +385,39 @@ impl Store {
                 "Подключения приостановлены после восстановления.",
             ));
         }
-        let mut db = connect(&self.root, false)?;
-        let _guard = if write {
-            Some(self.writer.lock().map_err(|_| Error::internal())?)
-        } else {
-            None
-        };
-        // A delayed blocking job may have been queued before the bridge
-        // stopped. Check again inside the same lock as revocation.
-        if !self.knowledge_enabled.load(Ordering::Acquire) {
-            return Err(Error::missing());
-        }
-        let tx = db.transaction_with_behavior(if write {
-            TransactionBehavior::Immediate
-        } else {
-            TransactionBehavior::Deferred
-        })?;
-        if tx
-            .prepare("SELECT 1 FROM knowledge_state WHERE version!=1 OR epoch!=?")?
-            .exists([epoch])?
-        {
-            return Err(Error::missing());
-        }
-        if write {
-            tx.execute("DELETE FROM knowledge_bindings WHERE expires_at<=?1 OR pair_until<=?1 OR session IN (SELECT digest FROM sessions WHERE expires<=?1)",[now()])?;
-            tx.execute(
-                "DELETE FROM knowledge_receipts WHERE created_at<?",
-                [now() - 86400],
-            )?;
-        }
-        let result = action(&tx)?;
-        tx.commit()?;
-        Ok(result)
+        self.with_db(write, |db| {
+            // A delayed blocking job may have been queued before the bridge
+            // stopped. Check again inside the same lock as revocation.
+            if !self.knowledge_enabled.load(Ordering::Acquire) {
+                return Err(Error::missing());
+            }
+            let tx = db.transaction_with_behavior(if write {
+                TransactionBehavior::Immediate
+            } else {
+                TransactionBehavior::Deferred
+            })?;
+            if tx
+                .prepare("SELECT 1 FROM knowledge_state WHERE version!=1 OR epoch!=?")?
+                .exists([epoch])?
+            {
+                return Err(Error::missing());
+            }
+            if write {
+                tx.execute(
+                    "DELETE FROM knowledge_bindings WHERE expires_at<=?1 OR pair_until<=?1
+                 OR session IN (SELECT digest FROM sessions WHERE expires<=?1)",
+                    [now()],
+                )?;
+                tx.execute(
+                    "DELETE FROM knowledge_receipts WHERE created_at<?",
+                    [now() - 86400],
+                )?;
+            }
+            let result = action(&tx)?;
+            tx.commit()?;
+            Ok(result)
+        })
+        .map(|(result, _, _)| result)
     }
 
     /// Install host-local state on opt-in, leaving the portable v6 schema unchanged.

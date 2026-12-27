@@ -35,6 +35,10 @@ jobs:
       - run: cargo build --release --locked --bin potask
         env:
           CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -C link-arg=/Brepro
+      - name: Verify WAL durability and reader isolation
+        run: cargo test --locked --release -p potask-store --lib checkpoint_keeps_snapshot_and_durable_writes
+        env:
+          CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -C link-arg=/Brepro
       - name: Run 100 sessions with the simulated peer
         shell: bash
         run: node tests/load/run.mjs --knowledge --full --seed 20261220 --knowledge-mode "$MODE" --binary "$POTASK" --out "$RESULT" --cpu-note "GitHub hosted" --storage "Runner local disk"
