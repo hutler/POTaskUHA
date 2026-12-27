@@ -28,6 +28,12 @@ for (const os of ['windows', 'ubuntu']) {
       number(measured.writer.heldMs.p95), number(bridge.peak), expected, number(audit.measuredMatched),
       report.checks.passed ? 'pass' : 'fail']
     table += '| ' + fields.join(' | ') + ' |\n'
+    if (!report.checks.passed) {
+      const failures = checks => Object.keys(checks).filter(key => !checks[key] && key !== 'passed')
+      console.error(os, mode, 'failed checks', failures(run.checks), failures(bridge.checks),
+        'warmup errors', run.warmup?.errors, 'unacknowledged writes', audit.committedWithoutAck,
+        'capabilities', bridge.calls.capabilities, 'of', bridge.target, 'unexpected replies', bridge.unexpected)
+    }
     values.push(mode + ' ' + [board, write, list].join('/') + ' q' + number(measured.writer.queueMs.p95)
       + ' rpc' + number(bridge.peak) + ' 503=' + expected)
   }

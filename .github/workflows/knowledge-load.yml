@@ -40,8 +40,17 @@ jobs:
         env:
           CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -C link-arg=/Brepro
       - name: Run 100 sessions with the simulated peer
-        shell: bash
-        run: node tests/load/run.mjs --knowledge --full --seed 20261220 --knowledge-mode "$MODE" --binary "$POTASK" --out "$RESULT" --cpu-note "GitHub hosted" --storage "Runner local disk"
+        shell: pwsh
+        run: |
+          $original = [IO.Path]::GetPathRoot([IO.Path]::GetTempPath())
+          $work = [IO.Path]::GetPathRoot($env:RUNNER_TEMP)
+          if (!(Test-Path -LiteralPath $env:RUNNER_TEMP -PathType Container)) { throw 'Missing job directory' }
+          $env:TEMP = $env:RUNNER_TEMP
+          $env:TMP = $env:RUNNER_TEMP
+          $env:TMPDIR = $env:RUNNER_TEMP
+          node -e "require('node:assert').equal(require('node:path').relative(require('node:os').tmpdir(), process.env.RUNNER_TEMP), '')"
+          if ($LASTEXITCODE) { throw 'Unexpected temporary directory' }
+          node tests/load/run.mjs --knowledge --full --seed 20261220 --knowledge-mode $env:MODE --binary $env:POTASK --out $env:RESULT --cpu-note "GitHub hosted" --storage "RUNNER_TEMP root $work, OS temp root $original, physical media unverified"
       - name: Check budgets and audit every write
         if: always()
         shell: bash
