@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto'
 import { lstatSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { stripVTControlCharacters } from 'node:util'
+import { archive } from '../sdk/bundle.mjs'
 
 export function nodeCount(stdout, minimum) {
   const values = Object.fromEntries([...stripVTControlCharacters(stdout)
@@ -77,6 +78,27 @@ function sequence(steps, field, expected, passed) {
 
 const digest = bytes => createHash('sha256').update(bytes).digest('hex')
 
+// Keep this independent of the runner so removing a command from ci.mjs
+// cannot silently shorten the acceptance suite. CI always enables Chrome.
+export function ciSteps(host) {
+  const tracker = process.platform === 'win32' ? 'target/debug/potask.exe' : 'target/debug/potask'
+  return [
+    'Require Node 24+ and x64', 'npm --version', 'rustc -Vv', 'cargo -V',
+    'npm --prefix web ci --no-fund --no-audit', 'npm --prefix web run build', 'npm --prefix web test',
+    'cargo metadata --format-version 1 --locked --filter-platform ' + host,
+    'License inventory and negative fixture', 'node tests/sdk.mjs',
+    'node --test tests/release-audit.mjs', 'node --test scripts/ci-reports.test.mjs',
+    'node --test tests/sharilla-contract.mjs',
+    'node web/node_modules/typescript/bin/tsc --noEmit --strict sdk/v1/types.d.ts',
+    'cargo fmt --all -- --check', 'cargo clippy --locked --workspace --all-targets -- -D warnings',
+    'cargo test --locked --workspace', 'cargo build --locked --workspace', tracker + ' --version',
+    'node tests/e2e.mjs', 'node tests/knowledge.mjs ' + tracker + ' --browser-cache',
+    ...['knowledge-agent', 'planning', 'delegation', 'integrations', 'gantt', 'imports',
+      'extensions', 'deploy', 'maintenance', 'update'].map(name => 'node tests/' + name + '.mjs'),
+    'node tests/audit.mjs ' + tracker, 'node tests/load/run.mjs --smoke',
+  ]
+}
+
 export function stage(kind, variant, root = 'target') {
   const approved = new Map()
   function read(path) {
@@ -98,12 +120,16 @@ export function stage(kind, variant, root = 'target') {
       const inventory = report('ci/licenses.json')
       assert(inventory.length && inventory.every(p => p.type && p.name && p.version && p.license))
       const result = report('ci/report.json')
-      assert(result.system === process.platform && result.steps.length && result.steps.every(s => s.passed === true))
+      assert(result.system === process.platform && result.architecture === 'x64')
+      const host = result.rustc.match(/^host: ([\w-]+)$/m)?.[1]
+      assert(host, 'Missing Rust host')
+      sequence(result.steps, 'name', ciSteps(host), s => s.passed === true)
       const { web, rust, contract, release, guard, smoke } = result.tests
-      assert(web >= 2 && rust > 0 && contract >= 5 && release >= 3 && guard >= 3 && smoke > 0)
+      assert([web, rust, contract, release, guard, smoke].every(Number.isSafeInteger))
+      assert(web >= 2 && rust > 0 && contract >= 5 && release >= 3 && guard >= 4 && smoke > 0)
       const version = '0.8.0'
       const zip = read('potask-sdk-' + version + '.zip')
-      assert.equal(zip.readUInt32LE(0), 0x04034b50, 'Expected SDK archive')
+      assert(zip.equals(archive()), 'SDK archive does not match the current sources')
       const sdk = { version, bytes: zip.length, sha256: digest(zip) }
       approved.set('sdk.json', JSON.stringify(sdk, null, 2) + '\n')
       break
@@ -145,14 +171,22 @@ export function stage(kind, variant, root = 'target') {
     case 'pair': {
       assert(['links', 'l2'].includes(variant))
       const pair = report('t147.json')
-      assert(pair.passed && pair.cleanup && pair.browser.cacheIsolated && pair.checks.pairs >= 2)
+      function verifyPair(value) {
+        assert(value.system === process.platform && value.arch === 'x64' && value.protocol === 1)
+        assert(value.mode === (variant === 'l2' ? 'drafts' : 'links'))
+        assert(value.passed === true && value.cleanup === true)
+        for (const service of [value.potask, value.sharilla]) assert(/^[a-f0-9]{64}$/.test(service.sha256))
+      }
+      verifyPair(pair)
+      assert(pair.browser.cacheIsolated && pair.checks.pairs >= 2)
       if (variant === 'l2') {
         const drill = report('interrupted.json')
-        assert(drill.passed && drill.cleanup && drill.checks.interrupted.bridgeStopped)
+        verifyPair(drill)
+        assert(drill.checks.interrupted.bridgeStopped)
         assert(pair.potask.sha256 === drill.potask.sha256 && pair.sharilla.sha256 === drill.sharilla.sha256)
         const decisions = pair.checks.decisions
         assert(decisions.cases.length === 4 && decisions.stale.length === 2 && decisions.races === 6)
-      } else assert.equal(pair.mode, 'links')
+      }
       break
     }
     case 'load': {

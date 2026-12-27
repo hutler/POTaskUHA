@@ -30,6 +30,7 @@ export function matchEvidence(file, evidence) {
 
 export function checkInventory(data, archives = false) {
   assert.equal(data.schema, 1)
+  assert.equal(data.baseline, '774a172389713b0aa78f7d195345453431b84499')
   assert.equal(data.license_sha256, digest('LICENSE'))
   assert.match(read('LICENSE').toString(), /^MIT License/)
   assert.equal(data.sdk.name, 'potask-sdk-0.8.0.zip')
@@ -50,7 +51,12 @@ export function checkInventory(data, archives = false) {
     assert.equal(report.commit, file.commit)
     assert.equal(report.manifest, file.manifest_sha256)
     assert.equal(report.sha256, file.binary_sha256)
-    assert(report.steps.length > 0 && report.steps.every(step => step.ok === true))
+    assert.deepEqual(report.steps.map(step => step.test), [
+      'deploy', 'maintenance', 'update', 'audit', 'e2e', 'planning', 'delegation', 'integrations',
+      'gantt', 'imports', 'extensions', 'cli-writes', 'ux-server', 'ux-board', 'ux-quality',
+      'ux-gantt', 'ux-admin', 'observe',
+    ])
+    assert(report.steps.every(step => step.ok === true))
   }
   const reports = data.a12.reports
   assert.deepEqual(reports.map(r => r.os).sort(), ['linux', 'win32'])
@@ -132,5 +138,14 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     const options = { cwd: root, encoding: 'utf8', windowsHide: true, maxBuffer: 32 * 1024 * 1024 }
     const rows = JSON.parse(execFileSync('bd', ['list', '--all', '--limit', '0', '--json'], options))
     console.log('M17 plan OK', checkGraph(rows))
+    // Mutations only affect in-memory copies of the edges. No bd writes.
+    const change = (id, edit) => rows.map(row => row.id === id
+      ? { ...row, dependencies: edit(row.dependencies ?? []) } : row)
+    const add = id => edges => [...edges, { type: 'blocks', depends_on_id: id }]
+    assert.throws(() => checkGraph(change('POTaskUHA-kzd.6',
+      edges => edges.filter(e => e.depends_on_id !== 'POTaskUHA-blf.3'))), /Missing dependency T105/)
+    assert.throws(() => checkGraph(change('POTaskUHA-blf.7', add('POTaskUHA-oqd.6'))), /AstraAnim/)
+    assert.throws(() => checkGraph(change('POTaskUHA-kzd.6', add('POTaskUHA-blf.7'))), /Cycle/)
+    console.log('M17 graph negative checks OK')
   }
 }

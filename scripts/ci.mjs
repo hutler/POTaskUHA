@@ -88,7 +88,7 @@ step('License inventory and negative fixture', () => {
 })
 run('node tests/sdk.mjs')
 run('node --test tests/release-audit.mjs', true, out => { report.tests.release = nodeCount(out, 3) })
-run('node --test scripts/ci-reports.test.mjs', true, out => { report.tests.guard = nodeCount(out, 3) })
+run('node --test scripts/ci-reports.test.mjs', true, out => { report.tests.guard = nodeCount(out, 4) })
 run('node --test tests/sharilla-contract.mjs', true, out => { report.tests.contract = nodeCount(out, 5) })
 run('node web/node_modules/typescript/bin/tsc --noEmit --strict sdk/v1/types.d.ts')
 run('cargo fmt --all -- --check')

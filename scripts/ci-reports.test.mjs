@@ -3,7 +3,8 @@ import { test } from 'node:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { checked, nodeCount, rustCount, stage } from './ci-reports.mjs'
+import { checked, ciSteps, nodeCount, rustCount, stage } from './ci-reports.mjs'
+import { archive } from '../sdk/bundle.mjs'
 
 test('F17 requires real tests, including the selected WAL test', () => {
   const node = '# tests 2\n# pass 2\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n'
@@ -31,8 +32,9 @@ test('F17 rejects partial and sensitive reports and stages no raw ZIP or databas
   t.after(() => rmSync(root, { recursive: true, force: true, maxRetries: 3 }))
   const write = (file, value) => writeFileSync(join(root, file), JSON.stringify(value))
   mkdirSync(join(root, 'ci'))
-  write('ci/report.json', { system: process.platform, steps: [{ passed: true }],
-    tests: { web: 2, rust: 1, contract: 5, release: 3, guard: 3, smoke: 160 } })
+  const steps = ciSteps('fixture').map(name => ({ name, passed: true }))
+  const result = { system: process.platform, architecture: 'x64', rustc: 'host: fixture', steps,
+    tests: { web: 2, rust: 1, contract: 5, release: 3, guard: 4, smoke: 160 } }
   write('ci/private.json', { token: 'fixture' })
   write('ci/potask.db', {})
   writeFileSync(join(root, 'potask-sdk-0.8.0.zip'), Buffer.from([80, 75, 3, 4]))
@@ -42,11 +44,43 @@ test('F17 rejects partial and sensitive reports and stages no raw ZIP or databas
   write('ci/licenses.json', [{ ...library, token: 'fixture' }])
   assert.throws(check, /credential/)
   write('ci/licenses.json', [library])
+  write('ci/report.json', { ...result, steps: steps.slice(0, 1) })
+  assert.throws(check, /Missing, skipped/)
+  write('ci/report.json', { ...result, steps: steps.map(s => s.name.endsWith('--browser-cache') ? steps[0] : s) })
+  assert.throws(check, /Unexpected test selection/)
+  write('ci/report.json', { ...result, tests: { ...result.tests, rust: '1' } })
+  assert.throws(check, assert.AssertionError)
+  write('ci/report.json', result)
+  assert.throws(check, /SDK archive/)
+  const zip = archive()
+  writeFileSync(join(root, 'potask-sdk-0.8.0.zip'), zip)
   check()
   const dir = join(root, 'ci-approved')
   assert.deepEqual(readdirSync(dir).sort(), ['licenses.json', 'report.json', 'sdk.json'])
   const sdk = JSON.parse(readFileSync(join(dir, 'sdk.json')))
-  assert.equal(sdk.bytes, 4)
+  assert.equal(sdk.bytes, zip.length)
   assert.match(sdk.sha256, /^[a-f0-9]{64}$/)
   assert.throws(check, /EEXIST/)
+})
+
+test('F17 requires both M16 reports for the same binaries and platform', t => {
+  const root = mkdtempSync(join(tmpdir(), 'potask-pair-check-'))
+  t.after(() => rmSync(root, { recursive: true, force: true, maxRetries: 3 }))
+  const os = process.platform === 'win32' ? 'windows' : 'linux'
+  const read = suffix => JSON.parse(readFileSync(new URL(
+    '../docs/verification/m16/' + os + '-dee02f4-' + suffix + '.json', import.meta.url)))
+  const pair = read('t147')
+  const drill = read('interrupted')
+  const check = () => stage('pair', 'l2', root)
+  const write = data => writeFileSync(join(root, 'interrupted.json'), JSON.stringify(data))
+  writeFileSync(join(root, 't147.json'), JSON.stringify(pair))
+  assert.throws(check, /interrupted.json/)
+  for (const diff of [{ system: 'other' }, { mode: 'links' }, { cleanup: false },
+    { potask: { sha256: '0'.repeat(64) } }, { sharilla: { sha256: '0'.repeat(64) } }]) {
+    write({ ...drill, ...diff })
+    assert.throws(check, assert.AssertionError)
+  }
+  write(drill)
+  check()
+  assert.deepEqual(readdirSync(join(root, 'ci-approved')).sort(), ['interrupted.json', 't147.json'])
 })

@@ -22,6 +22,7 @@ test('A17 cannot reuse A12 for another RC3 with the same archive name', () => {
 
 test('A17 rejects missing platforms, incomplete checks, wrong artifacts and failed services', () => {
   for (const change of [
+    d => { d.baseline = '0'.repeat(40) },
     d => d.a12.reports.pop(),
     d => d.a12.reports.push(d.a12.reports[0]),
     d => { d.a12.reports[0].passed = 0 },
