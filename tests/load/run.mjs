@@ -15,8 +15,8 @@ import { tmpdir, availableParallelism, cpus, totalmem, release } from 'node:os'
 import { join, resolve, dirname, basename } from 'node:path'
 import { generate, sha256 } from './fixture.mjs'
 
-const switches = ['smoke', 'full', 'generate', 'help']
-const strings = ['binary', 'seed', 'warmup', 'seconds', 'out', 'storage', 'cpu-note']
+const switches = ['smoke', 'full', 'generate', 'help', 'knowledge']
+const strings = ['binary', 'seed', 'warmup', 'seconds', 'out', 'storage', 'cpu-note', 'knowledge-mode']
 const { values: args } = parseArgs({
   options: Object.fromEntries([
     ...switches.map((k) => [k, { type: 'boolean' }]),
@@ -25,7 +25,7 @@ const { values: args } = parseArgs({
 })
 if (args.help || [args.smoke, args.full, args.generate].filter(Boolean).length !== 1) {
   console.error(
-    'node tests/load/run.mjs (--smoke | --full | --generate) [--binary path] [--seed 20261220] [--warmup seconds] [--seconds seconds] [--out file.json] [--storage description] [--cpu-note description]',
+    'node tests/load/run.mjs (--smoke | --full | --generate) [--knowledge [--knowledge-mode off|online|offline]] [--binary path] [--seed 20261220] [--warmup seconds] [--seconds seconds] [--out file.json] [--storage description] [--cpu-note description]',
   )
   process.exit(args.help ? 0 : 2)
 }
@@ -39,12 +39,16 @@ const binary = resolve(args.binary || 'target/debug/potask' + (process.platform 
 const profile = {
   mode,
   seed: integer('seed', 20261220, 0, 0xffffffff),
-  tasks: args.smoke ? 1000 : 50000,
+  tasks: args.smoke && !args.knowledge ? 1000 : 50000,
   active: 500,
-  sessions: args.smoke ? 8 : 100,
+  sessions: args.smoke && !args.knowledge ? 8 : 100,
   warmup: args.generate ? 0 : integer('warmup', args.smoke ? 1 : 300, 0, 3600),
   seconds: args.generate ? 0 : integer('seconds', args.smoke ? 4 : 1800, 1, 3600),
 }
+if (args['knowledge-mode'] && (!args.knowledge || !['off', 'online', 'offline'].includes(args['knowledge-mode'])))
+  throw Error('Expected --knowledge --knowledge-mode off|online|offline')
+if (args.knowledge && (args.generate || (args.full && (profile.warmup !== 300 || profile.seconds !== 1800))))
+  throw Error('A16 needs --smoke or exactly 300 + 1800 seconds per --full mode')
 if (10 * (profile.warmup + profile.seconds) > profile.tasks)
   throw Error('Requested duration would reuse write targets. Use fewer seconds.')
 if (args.out && existsSync(args.out)) throw Error('Choose a new --out path')
@@ -122,8 +126,8 @@ try {
     'comments',
   )
   if (!args.generate) {
-    const { run } = await import('./workload.mjs')
-    await run({ report, fixture, bin, root, tmp, file, signal: shutdown.signal })
+    const { run } = args.knowledge ? await import('./knowledge.mjs') : await import('./workload.mjs')
+    await run({ report, fixture, bin, root, tmp, file, signal: shutdown.signal }, args['knowledge-mode'])
     if (!report.checks.passed) process.exitCode = 1
   }
 } catch (e) {

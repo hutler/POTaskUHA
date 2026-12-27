@@ -360,6 +360,42 @@ fn expired_or_closed_sessions_cannot_finish_pairing() {
 }
 
 #[test]
+fn disable_revokes_unfinished_pairing_even_after_peer_confirmation() {
+    let f = Fixture::new();
+    for approve in [false, true] {
+        let pending = f.start(&f.owner);
+        if approve {
+            f.approve(&pending);
+        }
+        f.store.knowledge_disable_attempts().unwrap();
+        f.store.knowledge_enable().unwrap();
+        assert_eq!(
+            f.user(&f.owner, "knowledge.status", json!({})).unwrap()["state"],
+            "unpaired"
+        );
+        assert!(
+            f.peer(
+                "pair.inspect",
+                &json!({"pairing_code":pending["pairing_code"]})
+            )
+            .is_err()
+        );
+        assert!(
+            f.user(
+                &f.owner,
+                "knowledge.confirm",
+                json!({"generation":pending["generation"],"idempotency_key":key()})
+            )
+            .is_err()
+        );
+    }
+    let active = f.pair(&f.owner);
+    f.store.knowledge_disable_attempts().unwrap();
+    f.store.knowledge_enable().unwrap();
+    f.peer("task.preview", &active).unwrap();
+}
+
+#[test]
 fn migration_and_certificate_rollback_cannot_restore_old_grants() {
     let f = Fixture::new();
     // A pre-M16 installation can contain several old grants, but no record

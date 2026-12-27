@@ -10,7 +10,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 export function failure(safeReason) {
   return Object.assign(new Error(safeReason), { safeReason })
 }
-async function freePort() {
+export async function freePort() {
   const listener = createServer().listen(0, '127.0.0.1')
   await once(listener, 'listening')
   const port = listener.address().port

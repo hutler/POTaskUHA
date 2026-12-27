@@ -1,0 +1,85 @@
+name: M16 tracker load
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [.github/workflows/knowledge-load.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+        mode: ['off', online, offline]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    env:
+      POTASK: target/release/${{ matrix.os == 'windows-latest' && 'potask.exe' || 'potask' }}
+      RESULT: target/ci/${{ matrix.os }}-${{ matrix.mode }}.json
+      MODE: ${{ matrix.mode }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm --prefix web ci --no-fund --no-audit
+      - run: npm --prefix web run build
+      - run: rustup default stable
+      - run: rustc -Vv
+      - run: cargo build --release --locked --bin potask
+        env:
+          CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -C link-arg=/Brepro
+      - name: Run 100 sessions with the simulated peer
+        shell: bash
+        run: node tests/load/run.mjs --knowledge --full --seed 20261220 --knowledge-mode "$MODE" --binary "$POTASK" --out "$RESULT" --cpu-note "GitHub hosted" --storage "Runner local disk"
+      - name: Check budgets and audit every write
+        if: always()
+        shell: bash
+        run: node tests/load/knowledge-validate.mjs --full --knowledge-mode "$MODE" "$RESULT"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: m16-load-${{ matrix.os }}-${{ matrix.mode }}
+          path: ${{ env.RESULT }}
+          if-no-files-found: error
+
+  compare:
+    if: always()
+    runs-on: ubuntu-latest
+    needs: measure
+    outputs:
+      rows: ${{ steps.metrics.outputs.rows }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: m16-load-*
+          merge-multiple: true
+          path: target/ci
+      - id: metrics
+        run: node scripts/knowledge-load-summary.mjs target/ci
+      - run: node tests/load/knowledge-validate.mjs --full target/ci/windows-latest-*.json
+      - if: always()
+        run: node tests/load/knowledge-validate.mjs --full target/ci/ubuntu-latest-*.json
+
+  results:
+    needs: compare
+    if: always() && needs.compare.outputs.rows != ''
+    strategy:
+      matrix:
+        row: ${{ fromJSON(needs.compare.outputs.rows) }}
+    name: ${{ matrix.row }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "Tracker measurements only. Joint acceptance requires the SHARillA bridge."

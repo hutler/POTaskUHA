@@ -339,23 +339,37 @@ fn peer(
 }
 
 impl Store {
-    /// A disabled bridge must not bring old attempts back when the same
-    /// configuration is enabled again. This also works on pre-M15 databases.
+    /// Discard pending pairing codes, reviews and agent proofs together.
+    /// Keep completed consent for the same epoch. Legacy databases have no
+    /// host tables, so starting without the adapter performs no migration.
     pub fn knowledge_disable_attempts(&self) -> Result<()> {
         let _guard = self.writer.lock().map_err(|_| Error::internal())?;
         self.knowledge_enabled.store(false, Ordering::Release);
-        let db = connect(&self.root, false)?;
-        if db
+        let mut db = connect(&self.root, false)?;
+        let tx = db.transaction()?;
+        if tx
+            .prepare(
+                "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='knowledge_bindings'",
+            )?
+            .exists([])?
+        {
+            tx.execute(
+                "DELETE FROM knowledge_bindings WHERE session IS NOT NULL",
+                [],
+            )?;
+        }
+        if tx
             .prepare(
                 "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='knowledge_attempts'",
             )?
             .exists([])?
         {
-            db.execute(
+            tx.execute(
                 "UPDATE knowledge_attempts SET owner_binding=NULL WHERE owner_binding IS NOT NULL",
                 [],
             )?;
         }
+        tx.commit()?;
         Ok(())
     }
 

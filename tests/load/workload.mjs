@@ -92,6 +92,7 @@ async function execute(target, server) {
   const { profile } = report
   const { pid, base, call, feed } = server
   const { warmup, seconds } = profile
+  await target.bridge?.connect(server)
   report.host.tcpConnectMs = percentiles(server.tcp)
   const resources = (report.resources = {
     beforeBytes: dbSize(file),
@@ -177,6 +178,7 @@ async function execute(target, server) {
       if (sec > 0 && sec % 30 === 0) samples.push(sample())
       if (sec > 0 && (sec === warmup || sec - windowStart === 60)) flush(i)
     }
+    target.bridge?.dispatch(i, server)
     const op = next(i)
     const measured = i >= warmup * 40
     const row = { id: op.id, kind: op.kind, write: !!op.write, measured, anchor: measured ? anchor : start }
@@ -191,8 +193,10 @@ async function execute(target, server) {
   }
   const remaining = anchor + seconds * 1000 - performance.now()
   if (remaining > 0) await delay(Math.ceil(remaining))
+  if (target.bridge) report.measuredWallMs = rounded(performance.now() - anchor)
   flush(rows.length)
   await Promise.all([...pending])
+  await target.bridge?.drain()
   target.signal.throwIfAborted()
   report.requestsSha256 = fingerprint.digest('hex')
   report.warmup = warmup ? metrics(rows.slice(0, warmup * 40), warmup) : null
