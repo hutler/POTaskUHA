@@ -39,7 +39,7 @@ function pagesRequest(port, path, key, method = 'GET', body) {
       res.on('error', reject)
       res.on('end', () => resolve([res.statusCode, Buffer.concat(chunks)]))
     })
-    req.on('timeout', () => req.destroy(new Error('SHARillA timeout')))
+    req.on('timeout', () => req.destroy(new Error('timeout')))
     req.on('error', reject)
     req.end(JSON.stringify(body))
   }).then(([status, bytes]) => response(status, bytes))

@@ -192,6 +192,14 @@
     "fields": []
   },
   {
+    "name": "task.preview",
+    "method": "GET",
+    "path": "/projects/{project_id}/tasks/{task_id}/preview",
+    "mcp": false,
+    "output": "task_preview",
+    "fields": []
+  },
+  {
     "name": "task.update",
     "method": "PATCH",
     "path": "/projects/{project_id}/tasks/{task_id}",

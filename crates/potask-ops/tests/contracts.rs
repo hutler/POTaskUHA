@@ -45,6 +45,23 @@ fn cli_http_mcp_contract() {
     invalid["task_id"] = json!(142);
     assert!(operation("task.get").unwrap().validate(&invalid).is_err());
 }
+#[test]
+fn task_preview_is_a_read_only_http_and_cli_projection() {
+    let contract: Value =
+        serde_json::from_str(include_str!("../../../schemas/v1/sharilla.json")).unwrap();
+    let op = operation("task.preview").unwrap();
+    let expected = &contract["task.preview"];
+    assert_eq!(expected["method"], op.method);
+    assert_eq!(expected["path"], op.path);
+    assert!(!op.mcp && !op.writes());
+    let path = "/api/v1/projects/p1/tasks/TIDE-142/preview";
+    let (http, fields) = route("GET", path).unwrap();
+    assert_eq!(http.name, op.name);
+    assert_eq!(Value::Object(fields), examples()["task.get"]["input"]);
+    assert_eq!(op.schema(), operation("task.get").unwrap().schema());
+    assert!(route("POST", path).is_none());
+}
+
 // Independent fixture comparison for A0, not a live attestation of an external package.
 fn matches_tide(fixture: &Value, candidate: &Value) -> bool {
     let key = candidate["task_key"].as_str().unwrap_or_default();

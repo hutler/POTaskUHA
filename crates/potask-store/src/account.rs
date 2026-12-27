@@ -126,6 +126,8 @@ impl Actor {
         }
         match op {
             "whoami" | "capabilities" | "project.list" => true,
+            // A projection uses the existing agent scope and excludes archived projects.
+            "task.preview" => !self.archived && self.allows("task.get"),
             "project.create" => self.admin,
             "assignment.claim" | "assignment.renew" | "assignment.submit" | "proposal.create"
                 if self.owner.is_none() =>

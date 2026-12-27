@@ -404,6 +404,14 @@ async function collaboration({ owner, file, editor, p, base, noAccess }) {
   const reader = await mcp(tokenFile(limited.token), p.id)
   const selection = ['--project', p.id, '--task', first.key]
   const cliCard = cli([...remote(file), ...selection, 'task', 'get'])
+  const taskPreview = {
+    project_id: p.id, project_key: p.key, task_id: stable.id, task_key: stable.key,
+    title: stable.title, status: stable.status, revision: stable.revision,
+  }
+  assert.deepEqual(await get(card + '/preview', limited.token), taskPreview)
+  assert.deepEqual(cli([...remote(file), ...selection, 'task', 'preview']), taskPreview)
+  assert(!(await reader.list()).includes('task_preview'))
+  await reader.call('task_preview', { task_id: first.id }, true)
   const mcpCard = await reader.call('task_get', { task_id: first.id })
   assert.deepEqual(cliCard, stable)
   assert.equal(mcpCard.id, stable.id)
@@ -413,6 +421,7 @@ async function collaboration({ owner, file, editor, p, base, noAccess }) {
   await reader.call('task_get', { task_id: otherTask.id, project_id: noAccess.split('/').at(-1) }, true)
   await patch(card, limited.token, { title: 'Forbidden' }, stable.revision, { fail: 'forbidden' })
   await del(base + '/agents/' + limited.agent_id, owner)
+  await get(card + '/preview', limited.token, { fail: 'unauthenticated' })
   await reader.call('task_get', { task_id: first.id }, true)
   await reader.close()
   await stopChild(server)

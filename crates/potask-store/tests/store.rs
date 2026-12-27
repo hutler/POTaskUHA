@@ -165,6 +165,114 @@ fn permissions_and_receipts_survive_restart() {
 }
 
 #[test]
+fn task_preview_exposes_only_active_project_and_task_fields() {
+    let f = Fixture::new();
+    let task = f.ok(
+        "task.create",
+        json!({"title":"Прибой","description":"Private","qa_required":true,"labels":["private"]}),
+    );
+    let id = json!({"task_id":task["id"]});
+    let key = json!({"task_id":task["key"]});
+    let expected = json!({
+        "project_id":f.project, "project_key":"TIDE", "task_id":task["id"],
+        "task_key":"TIDE-1", "title":"Прибой", "status":"todo", "revision":1
+    });
+    assert_eq!(f.ok("task.preview", id.clone()), expected);
+    assert_eq!(f.ok("task.preview", key.clone()), expected);
+    let full = f.ok("task.get", id.clone());
+    assert_eq!(full["description"], "Private");
+    assert!(full["comments"].is_array() && full["attachments"].is_array());
+
+    let other = f
+        .store
+        .call(
+            "project.create",
+            &f.token,
+            json!({
+                "key":"OTHER","name":"Other","idempotency_key":Uuid::new_v4().to_string()
+            }),
+        )
+        .unwrap();
+    for reference in [&task["key"], &task["id"]] {
+        let input = json!({"project_id":other["id"], "task_id":reference});
+        assert_eq!(
+            f.store
+                .call("task.preview", &f.token, input)
+                .unwrap_err()
+                .code,
+            "not_found"
+        );
+    }
+
+    f.ok(
+        "task.update",
+        json!({"task_id":task["id"],"expected_revision":1,"archived":true}),
+    );
+    assert_eq!(
+        f.request("task.preview", key).unwrap_err().code,
+        "not_found"
+    );
+    assert_eq!(f.ok("task.get", id)["archived"], true);
+    let active = f.ok("task.create", json!({"title":"Still active"}));
+    f.ok(
+        "project.update",
+        json!({"archived":true,"expected_revision":1}),
+    );
+    let input = json!({"task_id":active["id"]});
+    assert_eq!(
+        f.request("task.preview", input.clone()).unwrap_err().code,
+        "forbidden"
+    );
+    assert_eq!(f.ok("task.get", input)["id"], active["id"]);
+    assert!(
+        !f.ok("capabilities", json!({}))["operations"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("task.preview"))
+    );
+}
+
+#[test]
+fn task_preview_uses_current_membership_and_existing_agent_scope() {
+    let f = Fixture::new();
+    let task = f.ok("task.create", json!({"title":"Draft"}));
+    let input = json!({"task_id":task["key"]});
+    let read = |token| f.as_user(token, "task.preview", input.clone());
+    let invite = f.ok("member.add", json!({"username":"reader","role":"viewer"}));
+    let login = f
+        .store
+        .call(
+            "auth.activate",
+            "",
+            json!({
+                "username":"reader","password":PASSWORD,"code":invite["code"]
+            }),
+        )
+        .unwrap();
+    let viewer = login["token"].as_str().unwrap();
+    assert_eq!(read(viewer).unwrap()["task_id"], task["id"]);
+    f.ok("member.revoke", json!({"user_id":login["user_id"]}));
+    assert_eq!(read(viewer).unwrap_err().code, "not_found");
+
+    let agent = |scope| f.request("agent.create", json!({"name":"Reader","scopes":[scope]}));
+    assert_eq!(agent("task.preview").unwrap_err().code, "forbidden");
+    let limited = agent("task.history").unwrap();
+    assert_eq!(
+        read(limited["token"].as_str().unwrap()).unwrap_err().code,
+        "forbidden"
+    );
+    let allowed = agent("task.get").unwrap();
+    let token = allowed["token"].as_str().unwrap();
+    assert_eq!(read(token).unwrap()["task_id"], task["id"]);
+    assert!(
+        f.as_user(token, "capabilities", json!({})).unwrap()["operations"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("task.preview"))
+    );
+}
+
+#[test]
 fn task_closure_and_relations() {
     let f = Fixture::new();
     let epic = f.ok("task.create", json!({"type":"epic","title":" Epic "}));

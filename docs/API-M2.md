@@ -33,6 +33,7 @@ Project содержит id, key, name, role, archived, revision. Team имее�
 | task.list | GET P/tasks | archived? (bool) | items из Task |
 | task.create | POST P/tasks | title, type?, поля карточки? | Task |
 | task.get | GET T | — | Task с массивами comments, links, attachments, children |
+| task.preview · M13 | GET T/preview | — | [Краткая карточка](SHARILLA-CONTRACT.md) из семи полей для активной задачи и проекта |
 | task.update | PATCH T | rev, поля карточки, archived? | Task |
 | task.transition | POST T/transitions | rev, status, reason? | Task |
 | task.history | GET T/history | — | items из History |

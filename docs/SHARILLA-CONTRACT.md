@@ -4,6 +4,8 @@
 
 ## POTaskUHA
 
+Сборка M13 добавляет `GET /api/v1/projects/{project_id}/tasks/{task_id}/preview` и `potask --json --project <project_id> --task <ID-или-ключ> task preview`. Операция `task.preview` использует права `task.get`. Агенту достаточно области `task.get`, отдельно выдать область `task.preview` нельзя. Для проекта в архиве операция исключается из возможностей и возвращает `forbidden`. Для архивной задачи или задачи другого проекта возвращается `not_found`. MCP сохраняет прежний набор инструментов.
+
 В [каталоге RC3 на 1722ef2](https://github.com/hutler/POTaskUHA/blob/1722ef2/schemas/v1/operations.json) доступны `whoami`, `project.list`, `capabilities` с параметром `project_id` и `task.get`. Эталон RC3 использует [полную карточку](../schemas/v1/examples.json) с ключом TIDE-142. Для сверки M13 от неё остаются только ID, ключ, заголовок, статус и ревизия. ID и ключ проекта получены из разрешённой записи проекта.
 
 | Поле data в ответе task.preview | Источник и проверка |

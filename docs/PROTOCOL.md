@@ -16,6 +16,7 @@ HTTPS, JSON UTF-8, префикс `/api/v1`. Машинный клиент пе�
 | Проекты · M1 | GET /projects | project list | project_list |
 | Участники · M1 | POST P/members, DELETE P/members/{id} | member add, member revoke | — |
 | Карточка · M2 | POST P/tasks, GET T, PATCH T | task create, task get, task update | task_create, task_get, task_update |
+| [Краткая карточка · M13](SHARILLA-CONTRACT.md) | GET T/preview | task preview | — |
 | Переход · M2 | POST T/transitions | task transition | task_transition |
 | Обсуждение · M2 | POST T/comments, GET T/history | comment add, task history | comment_add, task_history |
 | Связи · M2 | POST T/links | link add | link_add |

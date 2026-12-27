@@ -617,6 +617,27 @@ fn detail(ctx: &Request, id: &str, mut t: Value) -> Result<Value> {
     Ok(t)
 }
 
+fn preview(ctx: &Request, id: &str) -> Result<Value> {
+    // Select only the shared fields. Future task extensions stay private by default.
+    Ok(ctx.db.query_row(
+        "SELECT p.key,t.key,json_extract(t.fields,'$.title'),t.status,t.revision
+         FROM tasks t JOIN projects p ON p.id=t.project
+         WHERE t.project=? AND t.id=? AND t.archived=0",
+        params![ctx.project, id],
+        |r| {
+            Ok(json!({
+                "project_id":ctx.project,
+                "project_key":r.get::<_,String>(0)?,
+                "task_id":id,
+                "task_key":r.get::<_,String>(1)?,
+                "title":r.get::<_,String>(2)?,
+                "status":r.get::<_,String>(3)?,
+                "revision":r.get::<_,i64>(4)?
+            }))
+        },
+    )?)
+}
+
 fn history(ctx: &Request, id: &str) -> Result<Value> {
     let sql = "SELECT a.action,u.username,a.created_at,a.details,a.actor FROM audit a JOIN users u ON u.id=a.actor WHERE a.project=? AND a.task=? ORDER BY a.seq";
     let rows = |r: &rusqlite::Row<'_>| {
@@ -658,6 +679,9 @@ pub(super) fn execute(ctx: &Request) -> Result<Value> {
         return Ok(json!({"items":items}));
     }
     let id = resolve(ctx, text(ctx.input, "task_id")?)?;
+    if ctx.op == "task.preview" {
+        return preview(ctx, &id);
+    }
     let task = load(ctx, &id)?;
     if task["archived"] == true
         && is_write(ctx.op)
