@@ -129,7 +129,7 @@ impl Actor {
             // A projection uses the existing agent scope and excludes archived projects.
             "task.preview" => !self.archived && self.allows("task.get"),
             "knowledge.attest" if !self.allows("assignment.submit") => false,
-            "project.create" => self.admin,
+            "project.create" => self.admin && self.owner.is_none(),
             "assignment.claim" | "assignment.renew" | "assignment.submit" | "proposal.create"
                 if self.owner.is_none() =>
             {
@@ -175,20 +175,34 @@ pub(super) fn authenticate(db: &Connection, token: &str, project: &str) -> Resul
     let project = a.home.as_deref().unwrap_or(project);
     if !project.is_empty() {
         let owner = a.owner.as_ref().unwrap_or(&a.id);
-        (a.role, a.archived) = db.query_row(
-            "SELECT m.role,p.archived FROM members m JOIN projects p ON p.id=m.project
-             WHERE p.id=? AND m.user_id=?",
-            params![project, owner],
-            |r| Ok((r.get(0)?, r.get(1)?)),
-        )?;
+        (a.role, a.archived) = membership(db, project, owner)?;
     }
     Ok(a)
 }
 
+fn membership(db: &Connection, project: &str, user: &str) -> Result<(String, bool)> {
+    Ok(db.query_row(
+        "SELECT m.role,p.archived FROM members m JOIN projects p ON p.id=m.project
+         WHERE p.id=? AND m.user_id=?",
+        params![project, user],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )?)
+}
+
+// Only a successful creation audited under the new project's own ID marks a
+// demo. Keys, names and editable task labels are never proof of its origin.
+const PROJECTS: &str = "SELECT p.id,p.key,p.name,p.archived,p.revision,m.role,
+    EXISTS(SELECT 1 FROM audit a WHERE a.project=p.id AND a.task IS NULL
+        AND a.action='project.create' AND json_extract(a.details,'$.id')=p.id
+        AND json_type(a.details,'$.demo')='true')
+    FROM projects p JOIN members m ON m.project=p.id WHERE m.user_id=?";
+
 fn project_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Value> {
-    Ok(
-        json!({"id":r.get::<_,String>(0)?,"key":r.get::<_,String>(1)?,"name":r.get::<_,String>(2)?,"archived":r.get::<_,bool>(3)?,"revision":r.get::<_,i64>(4)?,"role":r.get::<_,String>(5)?}),
-    )
+    let mut row = json!({"id":r.get::<_,String>(0)?,"key":r.get::<_,String>(1)?,"name":r.get::<_,String>(2)?,"archived":r.get::<_,bool>(3)?,"revision":r.get::<_,i64>(4)?,"role":r.get::<_,String>(5)?});
+    if r.get::<_, bool>(6)? {
+        row["demo"] = json!(true);
+    }
+    Ok(row)
 }
 fn member_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Value> {
     Ok(
@@ -245,11 +259,19 @@ pub(super) fn execute(ctx: &Request) -> Result<Value> {
         }
         "project.list" => {
             let owner = a.owner.as_ref().unwrap_or(&a.id);
-            let items=db.prepare("SELECT p.id,p.key,p.name,p.archived,p.revision,m.role FROM projects p JOIN members m ON m.project=p.id WHERE m.user_id=? AND (? IS NULL OR p.id=?) ORDER BY p.key")?
-       .query_map(params![owner,a.home,a.home],project_row)?.collect::<rusqlite::Result<Vec<_>>>()?;
+            let items = db
+                .prepare(&format!(
+                    "{PROJECTS} AND (? IS NULL OR p.id=?) ORDER BY p.key"
+                ))?
+                .query_map(params![owner, a.home, a.home], project_row)?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
             json!({"items":items})
         }
         "project.create" => {
+            let demo = v
+                .get("demo")
+                .map_or(Some(false), Value::as_bool)
+                .ok_or_else(|| Error::invalid("Укажите признак демонстрации."))?;
             let key = text(v, "key")?;
             if !valid_key(key) {
                 return Err(Error::invalid(
@@ -269,7 +291,21 @@ pub(super) fn execute(ctx: &Request) -> Result<Value> {
                 "INSERT INTO members(project,user_id,role) VALUES(?,?,'owner')",
                 params![id, a.id],
             )?;
-            json!({"id":id,"name":title,"key":key,"role":"owner","archived":false,"revision":1})
+            let mut project = json!({"id":id,"name":title,"key":key,"role":"owner","archived":false,"revision":1});
+            if demo {
+                let mut actor = a.clone();
+                (actor.role, actor.archived) = membership(db, &id, &actor.id)?;
+                let created = Request {
+                    actor,
+                    project: &id,
+                    ..*ctx
+                };
+                project["demo"] = json!(true);
+                created.audit(None, project.clone())?;
+                demo::seed(&created)?;
+                return Ok(project);
+            }
+            project
         }
         "project.update" => {
             let rev = db.query_row("SELECT revision FROM projects WHERE id=?", [p], |r| {
@@ -283,11 +319,7 @@ pub(super) fn execute(ctx: &Request) -> Result<Value> {
                 "UPDATE projects SET archived=?,revision=revision+1 WHERE id=?",
                 params![archived, p],
             )?;
-            db.query_row(
-                "SELECT id,key,name,archived,revision,'owner' FROM projects WHERE id=?",
-                [p],
-                project_row,
-            )?
+            db.query_row(&format!("{PROJECTS} AND p.id=?"), [&a.id, p], project_row)?
         }
         "team.list" => {
             let items = db

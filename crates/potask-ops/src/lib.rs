@@ -87,7 +87,7 @@ fn nullable(op: &str, k: &str) -> bool {
 }
 pub fn kind(k: &str) -> &'static str {
     match k {
-        "archived" | "preview" | "qa_required" | "shared" | "blocked" => "boolean",
+        "archived" | "preview" | "qa_required" | "shared" | "blocked" | "demo" => "boolean",
         "estimate" | "ttl_seconds" | "expected_revision" | "limit" | "since" | "generation"
         | "budget" | "task_revision" | "size" | "passed" | "failed" | "skipped" => "integer",
         "revision" | "link_revision" => "integer",

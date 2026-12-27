@@ -7,7 +7,7 @@ const GAP: i64 = 1 << 20;
 const WORK: &[&str] = &["story", "task", "bug"];
 const BY_RANK: &str = "pl.rank,t.id";
 
-fn board_revision(ctx: &Request) -> Result<i64> {
+pub(super) fn board_revision(ctx: &Request) -> Result<i64> {
     Ok(ctx.db.query_row(
         "SELECT board_revision FROM projects WHERE id=?",
         [ctx.project],

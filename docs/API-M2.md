@@ -14,7 +14,7 @@
 | whoami | GET /whoami | — | user_id, username, kind (human/agent), admin (bool), owner_id? |
 | capabilities | GET /capabilities | project_id? | operations (массив строк) |
 | project.list | GET /projects | — | items из Project |
-| project.create | POST /projects | key, name | Project |
+| project.create | POST /projects | key, name, demo? (bool) | Project |
 | project.update | PATCH P | rev, archived (bool) | Project |
 | team.list | GET P/teams | — | items из Team |
 | team.create | POST P/teams | name | Team |
@@ -24,7 +24,9 @@
 | agent.create | POST P/agents | name, scopes (строки операций), ttl_seconds? | agent_id, token |
 | agent.revoke | DELETE P/agents/{agent_id} | — | ok |
 
-Project содержит id, key, name, role, archived, revision. Team имеет id, name. Member имеет user_id, username, role, team_id? . Роли owner, planner, member, qa, viewer. Повтор member.add для существующего пользователя изменяет роль и команду. Создатель проекта получает owner. Имя пользователя 2–64 символа, пароль 12–128. Начальный код в файле activation.txt каталога данных.
+Project содержит id, key, name, role, archived, revision. При создании и чтении списка учебный проект дополнительно содержит `demo: true`. Администратор установки может передать `{"key":"TIDE","name":"Tide","demo":true}` в project.create. Проект и учебные данные сохраняются одной транзакцией. Повтор с тем же ключом идемпотентности и телом возвращает исходный результат. Занятый ключ проекта требует выбора другого ключа. По умолчанию проект пустой.
+
+Team имеет id, name. Member имеет user_id, username, role, team_id? . Роли owner, planner, member, qa, viewer. Повтор member.add для существующего пользователя изменяет роль и команду. Создатель проекта получает owner. Имя пользователя 2–64 символа, пароль 12–128. Начальный код в файле activation.txt каталога данных.
 
 ## Карточки
 

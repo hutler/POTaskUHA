@@ -4,6 +4,7 @@ mod account;
 pub mod backup;
 mod checkpoint;
 mod delegation;
+mod demo;
 mod error;
 mod evidence;
 mod extensions;

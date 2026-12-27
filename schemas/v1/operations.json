@@ -64,7 +64,8 @@
     "output": "project",
     "fields": [
       "key",
-      "name"
+      "name",
+      "demo?"
     ]
   },
   {
