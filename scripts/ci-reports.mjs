@@ -36,7 +36,12 @@ export function rustCount(stdout, exact = false) {
 export function checked(result, label) {
   if (result.status !== 0 || result.error) {
     const line = result.stderr?.match(/(?:tests|scripts)[\\/][\w.-]+\.mjs:(\d+)/)?.[1]
-    throw Error(label + ' failed (' + (result.status ?? 'spawn/signal') + ')' + (line ? ' at line ' + line : ''))
+    const navigation = /page\.goto:/.test(result.stderr ?? '')
+    const timeout = /TimeoutError|Timeout \d+ms exceeded/.test(result.stderr ?? '')
+    const category = navigation ? (timeout ? 'navigation timeout' : 'navigation error') :
+      (timeout ? 'operation timeout' : '')
+    throw Error(label + ' failed (' + (result.status ?? 'spawn/signal') + ')' +
+      (line ? ' at line ' + line : '') + (category ? ' — ' + category : ''))
   }
   return result.stdout
 }

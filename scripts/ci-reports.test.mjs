@@ -25,6 +25,11 @@ test('F17 never echoes raw command output on a failure', () => {
     assert.throws(() => checked({ status, stdout: secret, stderr: 'tests/debug.mjs:5 ' + secret }, 'fixture'),
       e => e.message.includes('failed') && !e.message.includes(secret))
   }
+  for (const [detail, expected] of [['Timeout 4000ms exceeded', 'navigation timeout'], ['net::ERR_FAILED', 'navigation error']]) {
+    const stderr = 'page.goto: ' + detail + ' ' + secret + ' at tests/ux-prototype.mjs:16'
+    assert.throws(() => checked({ status: 1, stderr }, 'browser'),
+      e => e.message.includes('line 16') && e.message.includes(expected) && !e.message.includes(secret))
+  }
 })
 
 test('F17 rejects partial and sensitive reports and stages no raw ZIP or database', t => {

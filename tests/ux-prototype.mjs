@@ -10,6 +10,9 @@ try {
     [390, 844],
   ]) {
     const p = await browser.newPage({ viewport: { width, height } })
+    // Cold file navigation includes Chrome renderer startup on hosted runners.
+    // Keep the tighter limit for all interactions with the loaded board.
+    p.setDefaultNavigationTimeout(15000)
     p.setDefaultTimeout(4000)
     const errors = []
     p.on('pageerror', (e) => errors.push(e.message))
