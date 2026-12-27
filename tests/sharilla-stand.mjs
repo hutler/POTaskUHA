@@ -45,10 +45,12 @@ function pagesRequest(port, path, key, method = 'GET', body) {
   }).then(([status, bytes]) => response(status, bytes))
 }
 
-async function withPages(binary, test) {
+export async function withPages(binary, test) {
   const key = randomBytes(32).toString('base64url')
   const env = { ...process.env, SHARILLA_OWNER_KEY: key }
-  for (const name of Object.keys(env)) if (/^SHARILLA_PSINA_/i.test(name)) delete env[name]
+  for (const name of Object.keys(env)) {
+    if (/^SHARILLA_/i.test(name) && name !== 'SHARILLA_OWNER_KEY') delete env[name]
+  }
   const child = spawn(binary, ['--db', 'm01.db', '--port', '0'], {
     cwd: temp, env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
   })
@@ -95,6 +97,10 @@ async function withPages(binary, test) {
     let page = await save()
     return await test({
       page,
+      localRequest(path, { method = 'GET', body, session = key } = {}) {
+        assert(/^\/(api\/v1\/|auth\/local$|bridge\/v1$)/.test(path))
+        return pagesRequest(port, path, session, method, body)
+      },
       async changePage() {
         page = await save(page)
         return page

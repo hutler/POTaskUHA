@@ -5,6 +5,7 @@ import { readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { address, ca, cli, get, post, del, guardSecret, mcp, remote, temp, tokenFile } from './e2e.mjs'
 import { createTracker, runKnowledgeAgent } from '../sdk/examples/knowledge-agent/index.mjs'
+import { markers } from './knowledge-isolation.mjs'
 
 export async function verifyDrafts({ owner, editor, p, base, card, task, links, item, open,
   pair, editorBinding, peerCall, drafts, webOrigin }) {
@@ -52,11 +53,11 @@ export async function verifyDrafts({ owner, editor, p, base, card, task, links, 
   const check = (mode, binding, data) => peerCall('knowledge.assignment_check', {
     mode, binding_id: binding.binding_id, binding_generation: binding.generation, ...common, ...data,
   })
-  const page = { id: 'hidden_page_id', revision: item.revision, body: 'private-page-marker' }
+  const page = { id: markers.page, revision: item.revision, body: markers.body }
   const options = {
     tracker, project_id: p.id, task_id: task.id, assignment_id: assignment.id,
     page_id: page.id, base_revision: page.revision, link_id: item.link_id,
-    link_revision: item.link_revision, run_id: randomUUID(), patch: 'private-diff-marker',
+    link_revision: item.link_revision, run_id: randomUUID(), patch: markers.diff,
   }
   const forbidden = { result: 'unavailable', data: {} }
   let saved, key, proof, prepared, review
@@ -96,7 +97,7 @@ export async function verifyDrafts({ owner, editor, p, base, card, task, links, 
       review = { attempt_ref, generation }
       assert.deepEqual(await check('review', editorBinding, review), forbidden)
       key = requestKey
-      saved = { draft_id: 'private-draft-marker' }
+      saved = { draft_id: markers.draft }
       throw Object.assign(new Error('Lost acknowledgement'), { code: 'response_lost' })
     },
   }
@@ -157,4 +158,5 @@ export async function verifyDrafts({ owner, editor, p, base, card, task, links, 
   drafts.enabled = false
   drafts.visible = null
   console.log('M15 tracker + simulated L2: claim, renew, proof, recovery, review, comment and revoke OK')
+  return author
 }

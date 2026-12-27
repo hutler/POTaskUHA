@@ -11,6 +11,8 @@ import { createServer as tcpServer } from 'node:net'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { verifyDrafts } from './knowledge-drafts.mjs'
+import { checkPrivate, markers, submittedAttempt, verifyIsolation } from './knowledge-isolation.mjs'
+import { verifyRollout } from './knowledge-rollout.mjs'
 import {
   withProject, server, startServer, stopChild, cli, local, remote, get, post, patch, send, temp, root,
 } from './e2e.mjs'
@@ -75,7 +77,7 @@ await withProject(async ({ owner, editor, p, base }, binary) => {
   const probe = tcpServer()
   const inbound = await bind(probe)
   await new Promise(resolve => probe.close(resolve))
-  const item = { link_id: 'doc', link_revision: 4, title: 'Restricted-doc-marker', mode: 'pinned', revision: 7 }
+  const item = { link_id: 'doc', link_revision: 4, title: markers.title, mode: 'pinned', revision: 7 }
   const seen = new Map()
   const handoffs = new Map()
   const registry = new Map([[item.link_id, item]])
@@ -90,6 +92,7 @@ await withProject(async ({ owner, editor, p, base }, binary) => {
     const parts = []
     for await (const chunk of req) parts.push(chunk)
     const raw = Buffer.concat(parts).toString()
+    checkPrivate(raw, 'outgoing bridge request')
     assert(![editor.token, viewer.token, 'private-marker', task.title].some(marker => raw.includes(marker)))
     const { data, ...ctx } = JSON.parse(raw)
     assert.equal(ctx.sender, 'tide')
@@ -114,8 +117,9 @@ await withProject(async ({ owner, editor, p, base }, binary) => {
         pending()
         await new Promise(resolve => { release = resolve })
       }
-      if (mode === 'revoked' || mode === 'unavailable') {
-        reply.result = mode
+      if (mode === 'revoked' || mode === 'unavailable' ||
+          (ctx.op === 'links.resolve' && binding_id === viewerBinding?.binding_id)) {
+        reply.result = mode === 'revoked' ? mode : 'unavailable'
         reply.data = {}
       } else if (ctx.op === 'links.list') {
         fields.items = binding_id === viewerBinding?.binding_id || data.cursor ? [] : [...registry.values()]
@@ -124,7 +128,7 @@ await withProject(async ({ owner, editor, p, base }, binary) => {
           fields.items = [{ ...item, draft: drafts.visible }]
         }
         fields.next_cursor = fields.items.length ? 'more' : null
-        if (mode === 'extra') fields.items = [{ ...item, body: 'private' }]
+        if (mode === 'extra') fields.items = [{ ...item, body: markers.body }]
         if (mode === 'wrong_task') fields.task_id = 'foreign'
         if (mode === 'wrong_peer') reply.sender = 'another'
         if (mode === 'version') fields.items = [{ ...item, revision: 0 }]
@@ -232,7 +236,9 @@ await withProject(async ({ owner, editor, p, base }, binary) => {
     assert.equal(calls, 0, 'peer handlers must not recurse')
 
     const expected = { items: [item], next_cursor: 'more', can_manage: true }
-    assert.deepEqual(await get(links, editor.token), expected)
+    const allowed = await send('/api/v1' + links, { token: editor.token })
+    assert.equal(allowed.headers['cache-control'], 'no-store')
+    assert.deepEqual(JSON.parse(allowed.bytes).data, expected)
     // Keep this event loop free to service the CLI's request to the simulated peer.
     const { stdout } = await promisify(execFile)(binary, ['--json', ...remote(editor.file),
       '--project', p.id, '--task', task.key, 'knowledge', 'list'], { cwd: temp, timeout: 10000 })
@@ -241,7 +247,11 @@ await withProject(async ({ owner, editor, p, base }, binary) => {
     assert.deepEqual((await get(links + '?cursor=more', editor.token)).items, [])
     const open = links + '/doc?link_revision=4&revision=7'
     assert.equal((await get(open, editor.token)).url, config.web_origin + '/integrations/potask/links/doc/7')
-    await verifyDrafts({owner, editor, p, base, card, task, links, item, open, pair, editorBinding,
+    const denied = await send('/api/v1' + open, { token: viewer.token })
+    assert.equal(denied.status, 404)
+    assert.equal(denied.headers['cache-control'], 'no-store')
+    checkPrivate(denied.bytes, 'denied link')
+    const author = await verifyDrafts({owner, editor, p, base, card, task, links, item, open, pair, editorBinding,
       peerCall, drafts, webOrigin: config.web_origin})
     mode = 'unavailable'
     await get(open, editor.token, hidden)
@@ -253,8 +263,10 @@ await withProject(async ({ owner, editor, p, base }, binary) => {
       const bad = await send('/api/v1' + links, { token: editor.token })
       assert.equal(bad.status, 503)
       assert.equal(bad.headers['cache-control'], 'no-store')
-      assert(!bad.bytes.includes(item.title))
+      checkPrivate(bad.bytes, 'invalid peer response')
     }
+    mode = 'ok'
+    await verifyIsolation({ owner, editor, viewer, base, card, task, p })
     const key = randomUUID()
     const handoff = links + '/handoffs'
     const create = { intent: 'link' }, remove = { intent: 'unlink', link_id: 'doc', link_revision: 4 }
@@ -295,7 +307,7 @@ await withProject(async ({ owner, editor, p, base }, binary) => {
       try { await action() } finally { release() }
       const result = await reply
       assert([403, 404, 503].includes(result.status))
-      assert(!result.bytes.includes(item.title))
+      checkPrivate(result.bytes, 'late response')
       mode = 'ok'
     }
     await delayed(async () => {
@@ -303,6 +315,7 @@ await withProject(async ({ owner, editor, p, base }, binary) => {
       assert.equal((await peerCall('task.preview', preview)).result, 'unavailable')
     })
     editorBinding = await pair(editor)
+    const checkDisabled = await submittedAttempt({ owner, card, base, peerCall, author, editorBinding })
     await delayed(async () => {
       rmSync(settings)
       assert(!('knowledge' in await projects(editor.token)))
@@ -311,6 +324,25 @@ await withProject(async ({ owner, editor, p, base }, binary) => {
     await get(links, editor.token, offline)
     assert.equal(calls, after)
     assert.equal((await get(card, editor.token)).id, task.id)
+    // Wait for the tracker monitor to finish its invalidation and close the listener.
+    for (let retry = 0; ; retry++) {
+      try { await peerCall('capabilities', {}) } catch (error) {
+        if (error.code === 'ECONNREFUSED') break
+        if (error.code !== 'ECONNRESET') throw error
+      }
+      assert(retry < 40, 'Bridge listener still active')
+      await delay(100)
+    }
+    writeFileSync(settings, JSON.stringify(config))
+    await get(links, editor.token, offline)
+    assert.equal(calls, after)
+    await stopChild(server)
+    await startServer()
+    assert.equal((await peerCall('capabilities', {})).result, 'ok')
+    await checkDisabled()
+    console.log('T162 tracker: live disable, same configuration restart, submitted attempt stays closed OK')
+    await verifyRollout({ owner, editor, viewer, p, base, card, task, links, pairing, settings, config, pair,
+      peerCall, projects, drafts, editorBinding, getCalls: () => calls, setBinding: b => { editorBinding = b } })
   } finally {
     release?.()
     peerServer.closeAllConnections()

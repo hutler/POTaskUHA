@@ -1,0 +1,72 @@
+name: M16 native baselines
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/knowledge-native.yml
+      - scripts/knowledge-check.mjs
+      - tests/knowledge-native.mjs
+      - tests/knowledge-recovery.mjs
+permissions:
+  contents: read
+
+jobs:
+  baseline:
+    name: ${{ matrix.os }} · RC3 update and M05 isolation · A16 blocked
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    timeout-minutes: 35
+    env:
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      EXE: ${{ matrix.os == 'windows-latest' && '.exe' || '' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 1722ef2a9f364280ceec6e40b30970c8818248b3
+          path: target/rc3
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: hutler/SHARillA
+          ref: 9057ceb4f2020390bbb53b06d18d928a2654b6af
+          path: target/m05
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: rustup default stable
+      - run: rustc -Vv
+      - name: Build current tracker, RC3 and SHARillA M05 in separate roots
+        shell: bash
+        run: |
+          set -eu
+          for root in . target/rc3 target/m05
+          do
+            (
+              cd "$root"
+              git rev-parse HEAD
+              npm --prefix web ci --no-fund --no-audit
+              npm --prefix web run build
+              cargo build --locked
+            )
+          done
+      - name: Check restore, isolation, revocation and operation without the bridge
+        shell: bash
+        run: |
+          node scripts/knowledge-check.mjs "target/debug/potask$EXE" \
+            "target/rc3/target/debug/potask$EXE" "target/m05/target/debug/sharilla$EXE" \
+            target/m16-report --baseline-m05
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: m16-baseline-${{ runner.os }}-x64
+          path: target/m16-report/*.json
+          if-no-files-found: error

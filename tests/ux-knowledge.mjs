@@ -1,5 +1,6 @@
-// Offline Tide against the M14–M15 HTTP contract. Joint acceptance still requires a real SHARillA.
+// Offline Tide against the M14–M16 HTTP contract. Joint acceptance still requires a real SHARillA.
 import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
 import { createRequire } from 'node:module'
 import { readFileSync } from 'node:fs'
 
@@ -7,7 +8,10 @@ const { chromium } = createRequire(new URL('../web/package.json', import.meta.ur
 const browser = await chromium.launch({ channel: process.env.CHROME_CHANNEL || 'chrome' })
 const site = 'https://tracker.test'
 const knowledge = { origin: 'https://knowledge.test', peer_id: 'studio_a', space_id: 'qa' }
-const first = 'Инструкция <img src=x> ' + 'ДлинноеНазвание'.repeat(12)
+const privateTitle = randomUUID(), pairingCode = randomUUID(), privateError = randomUUID()
+const privateFields = [privateTitle, pairingCode, privateError]
+const exposed = value => privateFields.some(field => value.includes(field))
+const first = privateTitle + ' <img src=x> ' + 'ДлинноеНазвание'.repeat(12)
 const links = [
   { link_id: 'l1', link_revision: 3, title: first, mode: 'pinned', revision: 7 },
   { link_id: 'l2', link_revision: 4, title: 'Дизайн', mode: 'live', revision: 8 },
@@ -32,11 +36,25 @@ async function check(width) {
   let draft, compareStatus = 200
   const page = await ctx.newPage()
   await page.clock.install()
+  // Routing disables Chromium's network cache. Check the request policy separately
+  // from the browser's durable stores and the real tracker's HTTP response headers.
+  await page.addInitScript(() => {
+    const original = window.fetch
+    window.knowledgeReads = []
+    window.fetch = function (url, options) {
+      if (String(url).includes('/knowledge')) window.knowledgeReads.push(options?.cache)
+      return original.call(window, url, options)
+    }
+  })
   page.on('pageerror', (err) => errors.push(err.message))
+  page.on('console', msg => {
+    if (exposed(msg.text())) errors.push('Private value in console')
+  })
   let user = { user_id: 'u1', username: 'Alice' }, state = 'unpaired'
-  let fail = false, foreign = false, waiting, originalSession = true
+  let fail = false, foreign = false, waiting, waitingOpen, originalSession = true
   await ctx.route('**/*', async (route) => {
     const req = route.request()
+    if (exposed(JSON.stringify([req.url(), req.headers(), req.postData()]))) errors.push('Sensitive outbound request')
     const { origin, pathname, searchParams } = new URL(req.url())
     if (origin === knowledge.origin) {
       visits.push({ pathname, referrer: req.headers().referer })
@@ -54,7 +72,7 @@ async function check(width) {
       })
     }
     const ok = data => route.fulfill({ json: { schema_version: 1, request_id: 'test', data } })
-    const deny = (status, code) => route.fulfill({ status, json: { error: { code, message: 'private' } } })
+    const deny = (status, code) => route.fulfill({ status, json: { error: { code, message: privateError } } })
     if (pathname === '/api/v1/whoami') return ok(user)
     if (pathname === '/api/v1/projects') return ok({ items: [project, other] })
     const path = pathname.replace(/^\/api\/v1\/projects\/(p|other)/, '')
@@ -81,6 +99,7 @@ async function check(width) {
     if (!path.includes('/knowledge')) return ok({ items: [] })
     if (req.method() === 'GET') reads.push(path)
     else writes.push({ path, data: req.postDataJSON(), headers: req.headers() })
+    if (!project.knowledge) return deny(404, 'not_found')
     if (path.startsWith('/knowledge/pairing')) {
       if (path.endsWith('/start')) state = 'pending'
       if (path.endsWith('/confirm')) state = 'active'
@@ -88,11 +107,11 @@ async function check(width) {
       return ok({
         state, username: user.username, peer_id: knowledge.peer_id, space_id: knowledge.space_id,
         generation: 4, remote_name: 'Alice QA', expires_at: Math.floor(Date.now() / 1000) + 300,
-        pairing_code: state === 'pending' && originalSession ? 'CODE-1234' : undefined,
+        pairing_code: state === 'pending' && originalSession ? pairingCode : undefined,
       })
     }
     if (path === '/tasks/t1/knowledge') {
-      const visible = [links[0], { ...links[1], draft }]
+      const visible = [user.user_id === 'u1' ? links[0] : { ...links[0], title: 'Общая инструкция' }, { ...links[1], draft }]
       if (waiting) {
         const released = waiting.promise
         waiting = undefined
@@ -103,6 +122,7 @@ async function check(width) {
       return ok({ items: next ? [] : visible, next_cursor: next ? null : 'c+1', can_manage: true })
     }
     if (path === '/tasks/t1/knowledge/l1') {
+      if (waitingOpen) await waitingOpen.promise
       if (searchParams.has('assignment_id')) errors.push('Unexpected draft on first link')
       if (state !== 'active') return deny(404, 'not_found')
       if (searchParams.get('link_revision') !== '3' || searchParams.get('revision') !== '7') return deny(409, 'changed')
@@ -123,6 +143,17 @@ async function check(width) {
   const button = name => box.getByRole('button', { name, exact: true })
   const summary = box.locator('summary')
   const ready = () => box.getByText('Закреплена · r7').waitFor()
+  async function isolated() {
+    const snapshot = await page.evaluate(async () => ({
+      html: document.documentElement.outerHTML, local: { ...localStorage }, session: { ...sessionStorage },
+      url: location.href, history: history.state, resourceURLs: performance.getEntriesByType('resource').map(r => r.name),
+      caches: await caches.keys(), dbs: await indexedDB.databases(), reads: window.knowledgeReads,
+    }))
+    assert(!exposed(JSON.stringify([snapshot, await ctx.cookies()])), 'Private data survived in Tide')
+    assert.equal(snapshot.caches.length, 0)
+    assert.equal(snapshot.dbs.length, 0)
+    assert(snapshot.reads.length && snapshot.reads.every(value => value === 'no-store'))
+  }
   async function fit() {
     assert(await page.evaluate(() => [document.documentElement, document.querySelector('#panel'),
       document.querySelector('task-knowledge section')].every(node => node.scrollWidth <= node.clientWidth)))
@@ -150,7 +181,7 @@ async function check(width) {
   await summary.focus()
   await page.keyboard.press('Enter')
   await button('Подключить').click()
-  await box.getByText('CODE-1234').waitFor()
+  await box.getByText(pairingCode).waitFor()
   await fit()
   state = 'review'
   await button('Обновить').click()
@@ -206,7 +237,7 @@ async function check(width) {
   await box.getByText('Объект недоступен.').waitFor()
   assert.equal(visits.length, visitsBeforeDeny)
   assert(!(await box.textContent()).includes('Правка документа'))
-  assert(!(await box.textContent()).includes('private'))
+  await isolated()
   compareStatus = 200
   await button('Обновить').click()
   await ready()
@@ -218,6 +249,7 @@ async function check(width) {
   await page.clock.fastForward(30_001)
   await box.getByText('Для проверки доступа обновите список.').waitFor()
   assert(!(await box.textContent()).includes(first))
+  await isolated()
   await button('Обновить').click()
   await ready()
   await visit('Открыть')
@@ -250,12 +282,13 @@ async function check(width) {
   await button('Обновить').click()
   await box.getByText('База знаний недоступна').waitFor()
   assert(!(await box.textContent()).includes(first))
-  assert(!(await box.textContent()).includes('private'))
+  await isolated()
   fail = false
   await button('Обновить').click()
   await button('Отключить').click()
   await button('Подтвердить').click()
   await button('Подключить').waitFor()
+  await isolated()
   assert.equal(writes.at(-1).path, '/knowledge/pairing/revoke')
   assert.deepEqual(writes.at(-1).data, { generation: 4 })
   state = 'active'
@@ -266,6 +299,34 @@ async function check(width) {
   await button('Открыть').first().click()
   await button('Подключить').waitFor()
   assert(!(await box.textContent()).includes(first))
+  state = 'active'
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await ready()
+  // Delay the navigation result until the configured installation has disappeared.
+  // Even a successful but late reply must not open a tab or survive re-enabling.
+  const openedBeforeDisable = visits.length
+  waitingOpen = Promise.withResolvers()
+  const pendingNavigation = page.waitForRequest(req => new URL(req.url()).pathname.endsWith('/knowledge/l1'))
+  await button('Открыть').first().click()
+  await pendingNavigation
+  project.knowledge = undefined
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await box.waitFor({ state: 'detached' })
+  waitingOpen.resolve()
+  await page.locator('#panel[open] h1').waitFor()
+  await isolated()
+  const callsWhenOff = reads.length + writes.length
+  const projectCheck = page.waitForResponse(site + '/api/v1/projects')
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await projectCheck
+  assert.equal(reads.length + writes.length, callsWhenOff)
+  project.knowledge = knowledge
+  state = 'unpaired'
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await summary.click()
+  await button('Подключить').waitFor()
+  assert.equal(visits.length, openedBeforeDisable)
+  await isolated()
   state = 'active'
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
   await ready()
@@ -286,6 +347,7 @@ async function check(width) {
   await summary.click()
   await ready()
   assert(!(await page.locator('#panel').textContent()).includes('Правка документа'))
+  await isolated()
   assert.equal(await button(compare).count(), 0)
   assert.equal(await button('Связать документ').count(), 0)
   assert.equal(await button('Снять связь').count(), 0)
