@@ -11,9 +11,10 @@ import { children, cli, freePort, get, guardSecret, local, post, root, server, s
 import { withPages } from './sharilla-stand.mjs'
 import { markers, verifyBrowserCache, verifyIsolation } from './knowledge-isolation.mjs'
 
-const [potask, sharilla, output, option] = process.argv.slice(2)
-assert(potask && sharilla && output && !existsSync(output) && (!option || option === '--browser'),
-  'node tests/knowledge-pair.mjs POTASK SHARILLA NEW.json [--browser]')
+const [potask, sharilla, output, ...options] = process.argv.slice(2)
+const l2 = options.includes('--l2')
+assert(potask && sharilla && output && !existsSync(output) && options.every(v => ['--browser', '--l2'].includes(v)),
+  'node tests/knowledge-pair.mjs POTASK SHARILLA NEW.json [--browser] [--l2]')
 const denied = { fail: 'not_found' }
 const identify = path => ({
   version: execFileSync(resolve(path), ['--version'], { encoding: 'utf8', windowsHide: true, timeout: 10000 }).trim(),
@@ -21,7 +22,7 @@ const identify = path => ({
 })
 const report = {
   schema: 1, started: new Date().toISOString(), system: process.platform, os: release(), arch: process.arch,
-  node: process.version, potask: identify(potask), sharilla: identify(sharilla), protocol: 1, mode: 'links',
+  node: process.version, potask: identify(potask), sharilla: identify(sharilla), protocol: 1, mode: l2 ? 'drafts' : 'links',
   psina: false, browser: false, checks: {}, passed: false, cleanup: false,
 }
 const checks = report.checks
@@ -42,12 +43,12 @@ async function configure(project, web) {
   let address = await freePort()
   while (address === listen) address = await freePort()
   config(join(root, 'sharilla.json'), {
-    version: 1, mode: 'links', installation_id: 'tide', peer_id: 'studio', epoch: 'one',
+    version: 1, mode: report.mode, installation_id: 'tide', peer_id: 'studio', epoch: 'one',
     projects: { [project]: 'main' }, web_origin: web, origin: 'https://' + address, listen,
   })
   config(join(peer, 'bridge.json'), {
     installation_id: 'studio', peer_id: 'tide', epoch: 'one', project_id: project, space_id: 'main',
-    listen: address, peer: listen,
+    listen: address, peer: listen, ...(l2 && { l2 }),
   })
   await startServer()
   return peer
@@ -198,6 +199,13 @@ async function run({ owner, editor, p, base }, front) {
     await pair(viewer, b)
     await verifyIsolation({ owner, editor, viewer, base, card, task, p })
     checks.isolation = true
+    if (l2) {
+      const issuer = await member('issuer', 'Review', 'editor')
+      await pair({ token: owner }, issuer)
+      checks.pairs++
+      const { verifyDecisions } = await import('./knowledge-decisions.mjs')
+      checks.decisions = await verifyDecisions({ localRequest, rpc, api, issuer, reviewer: a, base, p, owner, editor })
+    }
   }, { bridge, privatePage: markers })
   await get(links, editor.token, { fail: 'source_unavailable', status: 503 })
   assert((await get(base + '/board', editor.token)).items.some(item => item.id === task.id))
@@ -291,7 +299,7 @@ async function run({ owner, editor, p, base }, front) {
 try {
   await withProject(async project => {
     directory = temp
-    const front = option && await (await import('./knowledge-pair-browser.mjs')).testOrigin()
+    const front = options.includes('--browser') ? await (await import('./knowledge-pair-browser.mjs')).testOrigin() : null
     try { await run(project, front) } finally { await front?.close() }
   })
   report.passed = true

@@ -6,6 +6,10 @@ on:
         description: Full commit SHA of a compatible hutler/SHARillA build
         required: true
         type: string
+      l2:
+        description: Include L2 and separate decisions on documents and comments
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -59,7 +63,7 @@ jobs:
         shell: bash
         run: |
           node tests/knowledge-pair.mjs "target/debug/potask$EXE" \
-            "target/sharilla/target/debug/sharilla$EXE" target/t147.json --browser
+            "target/sharilla/target/debug/sharilla$EXE" target/t147.json --browser ${{ inputs.l2 && '--l2' || '' }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:

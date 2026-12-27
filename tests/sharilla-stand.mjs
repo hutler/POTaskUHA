@@ -26,11 +26,12 @@ function response(status, bytes) {
 }
 
 // Keep the destination fixed. In particular, never follow a redirect with the owner key.
-function pagesRequest(port, path, key, method = 'GET', body) {
+function pagesRequest(port, path, key, method = 'GET', body, idempotencyKey) {
   return new Promise((resolve, reject) => {
     const headers = {}
     if (key) headers.Authorization = 'Bearer ' + key
     if (body) headers['Content-Type'] = 'application/json'
+    if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey
     const req = request({
       host: '127.0.0.1', port, path, headers, method, agent: false, timeout: 5000,
     }, res => {
@@ -101,9 +102,9 @@ export async function withPages(binary, test, { bridge, existingPage, privatePag
     return await test({
       page,
       port,
-      localRequest(path, { method = 'GET', body, session = key } = {}) {
+      localRequest(path, { method = 'GET', body, session = key, idempotencyKey } = {}) {
         assert(/^\/(api\/v1\/|auth\/local$|bridge\/v1$)/.test(path))
-        return pagesRequest(port, path, session, method, body)
+        return pagesRequest(port, path, session, method, body, idempotencyKey)
       },
       async changePage() {
         page = await save(page)

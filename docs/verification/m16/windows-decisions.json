@@ -1,0 +1,83 @@
+{
+  "schema": 1,
+  "started": "2026-12-27T20:53:57.648Z",
+  "system": "win32",
+  "os": "10.0.26300",
+  "arch": "x64",
+  "node": "v26.13.1",
+  "potask": {
+    "version": "potask 1.0.0-rc.3",
+    "sha256": "acf0e6ee78ef722086b431e6079d9c62cc229eb0e19257ac715e86e916aec767"
+  },
+  "sharilla": {
+    "version": "sharilla 0.8.0",
+    "sha256": "122ea6d0e348aea666ede2bbbddf9a7082f26a104ed87edfdf98a972354172b8"
+  },
+  "protocol": 1,
+  "mode": "drafts",
+  "psina": false,
+  "browser": {
+    "chrome": "159.0.8154.113",
+    "widths": [
+      390,
+      1440
+    ],
+    "pinned": 1,
+    "collapsedRequests": 0,
+    "cacheIsolated": true
+  },
+  "checks": {
+    "pairs": 3,
+    "liveAfterRename": 2,
+    "pinned": {
+      "current": 2,
+      "opened": 1
+    },
+    "foreignDenied": true,
+    "pageRevoked": true,
+    "unlinkReplay": true,
+    "revokedBothDirections": true,
+    "isolation": true,
+    "decisions": [
+      {
+        "first": "comment",
+        "published": true,
+        "commented": true,
+        "revision": 2
+      },
+      {
+        "first": "document",
+        "published": true,
+        "commented": true,
+        "revision": 2
+      },
+      {
+        "first": "comment",
+        "published": true,
+        "commented": false,
+        "revision": 2
+      },
+      {
+        "first": "document",
+        "published": false,
+        "commented": true,
+        "revision": 1
+      }
+    ],
+    "restarted": {
+      "links": 1,
+      "revisions": 2,
+      "comments": 2
+    },
+    "restore": {
+      "oldSession": 401,
+      "oldBinding": 404,
+      "freshConsent": true,
+      "comments": 2
+    },
+    "sameKeyOtherInstallation": true
+  },
+  "passed": true,
+  "cleanup": true,
+  "finished": "2026-12-27T20:54:12.146Z"
+}
