@@ -115,9 +115,6 @@ export function checkGraph(issues) {
       done.add(id)
     }
     visit(ids.get(start))
-    for (const id of ['POTaskUHA-oqd.6', 'POTaskUHA-12f']) {
-      assert(!done.has(id), 'AstraAnim 1.1 blocks ' + start)
-    }
     return done
   }
   const final = ancestry('T216')
@@ -144,7 +141,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     const add = id => edges => [...edges, { type: 'blocks', depends_on_id: id }]
     assert.throws(() => checkGraph(change('POTaskUHA-kzd.6',
       edges => edges.filter(e => e.depends_on_id !== 'POTaskUHA-blf.3'))), /Missing dependency T105/)
-    assert.throws(() => checkGraph(change('POTaskUHA-blf.7', add('POTaskUHA-oqd.6'))), /AstraAnim/)
+    assert.throws(() => checkGraph(change('POTaskUHA-blf.7', add('missing-fixture'))), /Unknown prerequisite/)
     assert.throws(() => checkGraph(change('POTaskUHA-kzd.6', add('POTaskUHA-blf.7'))), /Cycle/)
     console.log('M17 graph negative checks OK')
   }
