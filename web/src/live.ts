@@ -12,7 +12,8 @@ interface Notifications {
   }[]
 }
 let notifications: Notifications
-const offlineText = 'Нет связи с сервером. Данные могут быть устаревшими.'
+const retryReadButton = '<button data-action="retryRead">Повторить чтение</button>'
+const offlineText = 'Нет связи с сервером. Данные могут быть устаревшими. ' + retryReadButton
 let feed: EventSource | null = null
 let offline = false
 let liveTimer = 0
@@ -25,7 +26,7 @@ function stopLive() {
 function disconnected(flag: boolean) {
   offline = flag
   const el = one('#offline')
-  if (el) el.textContent = flag ? offlineText : ''
+  if (el && flag !== el.hasChildNodes()) el.innerHTML = flag ? offlineText : ''
 }
 function startLive() {
   if (!project || feed) return

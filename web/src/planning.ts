@@ -39,7 +39,7 @@ function backlogView() {
   }
    ${groups}
    <section class="plan-section" data-sprint="backlog">
-    <h2>Без спринта · ${remaining.length}</h2>${planningTasks(remaining)}
+    <h2>Бэклог · ${remaining.length}</h2>${planningTasks(remaining)}
    </section>
    ${sprints
      .filter((s) => s.status === 'closed')
@@ -117,7 +117,7 @@ function moveDialog(id: string, status?: Status) {
     ${t.status === 'done' ? '<label>Причина повторного открытия<input name="reason"></label>' : ''}
     ${
       canPlan() && workItem(t)
-        ? `<label>Спринт<select id="moveSprint" name="sprint_id">${opts({ backlog: 'Без спринта', ...sprintOpts }, t.sprint_id || 'backlog')}</select></label>
+        ? `<label>Спринт<select id="moveSprint" name="sprint_id">${opts({ backlog: 'Бэклог', ...sprintOpts }, t.sprint_id || 'backlog')}</select></label>
       <label>Расположение<select name="before_id" id="position"></select></label>`
         : ''
     }
@@ -138,15 +138,27 @@ function updatePositions() {
   )
 }
 async function moveTask(id: string, data: Record<string, unknown>, revision: number) {
+  const form = one<HTMLFormElement>('[data-form=move]', panel)
   try {
     await send(taskPath(id) + '/move', data, revision)
   } catch (e) {
-    if (panel.open) exitPanel()
+    if (form && !(e instanceof RequestError && e.status === 412)) throw e
     await refreshBoard()
+    const latest = tasks.find((row) => row.id === id)
+    if (form?.isConnected && latest) {
+      form.dataset.rev = String(planning.board.revision)
+      form.dataset.taskRev = String(latest.revision)
+      const sprint = planning.sprints.find((s) => s.id === latest.sprint_id)
+      confirmStatusChange(form, latest, workItem(latest) ? ' · ' + (sprint?.name || 'Бэклог') : '')
+      return
+    }
     throw e
   }
-  if (panel.open) exitPanel()
-  await refreshBoard()
+  if (!form) return refreshBoard()
+  await afterTaskSave(form, async () => {
+    await refreshBoard()
+    if (form.isConnected) exitPanel()
+  })
 }
 let dragging = ''
 const markDrop = () =>

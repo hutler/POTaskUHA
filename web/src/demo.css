@@ -1,0 +1,39 @@
+.demo-banner, .demo-notice {
+  color: #594013;
+  background: #fff3d3;
+  border: 1px solid #e8ce86;
+  padding: 10px 14px;
+  border-radius: 8px;
+  margin: 0 0 16px;
+}
+.demo-banner {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  align-items: center;
+  justify-content: space-between;
+}
+.demo-banner strong, .project-choices b {
+  margin-right: 10px;
+}
+.demo-banner a, .project-choices a {
+  color: var(--indigo);
+  font-weight: 600;
+  text-underline-offset: 3px;
+}
+.project-choices {
+  display: grid;
+  gap: 8px;
+  width: min(100%, 440px);
+  margin: 0 auto 20px;
+  text-align: left;
+}
+.project-choices a {
+  padding: 12px;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.project-choices a:hover {
+  border-color: currentColor;
+}

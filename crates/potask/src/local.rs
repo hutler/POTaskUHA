@@ -9,6 +9,7 @@ use std::{
     net::TcpListener,
     path::Path,
 };
+use tokio_rustls::rustls::pki_types::{CertificateDer, pem::PemObject};
 use uuid::Uuid;
 
 const REQUIRED: [&str; 4] = ["potask.db", "cert.pem", "key.pem", "installation.json"];
@@ -129,6 +130,12 @@ pub(crate) fn check(root: &Path) -> Result<String> {
     }
     Ok(fingerprint)
 }
+// Browsers display the leaf certificate fingerprint, not the digest of the PEM file.
+fn cert_der_sha256(root: &Path) -> Result<String> {
+    let leaf = CertificateDer::from_pem_file(root.join("cert.pem")).map_err(|_| incomplete())?;
+    Ok(format!("{:x}", Sha256::digest(leaf.as_ref())))
+}
+
 pub(crate) async fn tls(root: &Path) -> Result<RustlsConfig> {
     RustlsConfig::from_pem_file(root.join("cert.pem"), root.join("key.pem"))
         .await
@@ -140,7 +147,8 @@ pub async fn init(args: &Args) -> Result<Value> {
     if fs::read_dir(root).map_err(|_| internal())?.next().is_some() {
         let hash = check(root)?;
         tls(root).await?;
-        return Ok(json!({"status":"unchanged","cert_pem_sha256":hash}));
+        return Ok(json!({"status":"unchanged","cert_pem_sha256":hash,
+            "cert_der_sha256":cert_der_sha256(root)?}));
     }
     private(root)?;
     let _lock = locked(root)?;
@@ -173,6 +181,7 @@ pub(crate) fn identity(args: &Args, activation: &str) -> Result<Value> {
     Ok(json!({
         "status":"initialized",
         "cert_pem_sha256":check(root)?,
+        "cert_der_sha256":cert_der_sha256(root)?,
         "activation_file":"activation.txt",
         "activation_valid_hours":24
     }))
@@ -238,6 +247,7 @@ async fn start_with(
     let Some(handle) = handle else {
         return Ok(
             json!({"status":"ready","cert_pem_sha256":hash,"listen":args.listen.to_string(),"schema":version,
+                "cert_der_sha256":cert_der_sha256(root)?,
                 "migration_required":version!=potask_store::SCHEMA_VERSION,"version":env!("CARGO_PKG_VERSION")}),
         );
     };

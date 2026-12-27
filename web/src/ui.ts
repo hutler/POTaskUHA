@@ -42,6 +42,8 @@ async function run(action: () => unknown) {
     if (!app.querySelector('.error') && !panel.open)
       app.innerHTML = `<section class="empty">${errBox}<button data-action="refresh">Повторить</button></section>`
     report(msg)
+    if (e instanceof TypeError && project && workplace() && !panel.open && !one('#offline button'))
+      one('.error', app)?.insertAdjacentHTML('beforeend', ' ' + retryReadButton)
   } finally {
     busy = false
     app.removeAttribute('aria-busy')
@@ -67,7 +69,7 @@ async function actionFor(button: HTMLElement) {
   const action = button.dataset.action,
     id = button.dataset.id || ''
   if (action !== 'menu') app.classList.remove('open')
-  if (!panel.open) returnFocus = button
+  if (!panel.open && action !== 'retryRead') rememberPanelOrigin(button)
   switch (action) {
     case 'signin':
       return showAuth()
@@ -85,6 +87,10 @@ async function actionFor(button: HTMLElement) {
       return refreshTask()
     case 'navigate':
       return navigate(id)
+    case 'retryRead':
+      if (returnFocus?.isConnected && ['open', 'openQA'].includes(returnFocus.dataset.action || ''))
+        return openTask(returnFocus.dataset.id!, returnFocus.dataset.action === 'openQA')
+      return reload()
     case 'refresh':
       return reload()
     case 'project':
@@ -194,8 +200,11 @@ document.addEventListener('change', (event) => {
     input.value = ''
     body.focus()
   }
-  if (input.name === 'status' && input.closest('[data-form=transition]'))
-    one<HTMLButtonElement>('[data-form=transition] button').disabled = input.value === detail?.status
+  if (input.name === 'status' && input.closest('[data-form=transition]')) {
+    const form = input.form!
+    const from = form.dataset.status as Status
+    one<HTMLButtonElement>('button.primary', form).disabled = !allowedTransitions[from].includes(input.value as Status)
+  }
   const file = input.files?.[0]
   if (input.id === 'reportFile' && file) run(() => loadReportFile(input, file))
   if (input.id === 'attachment' && file) run(() => upload(file))

@@ -1,0 +1,120 @@
+#auth .setup-intro {
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+  margin-top: 0;
+  text-align: center;
+}
+#auth [data-action='activate'] {
+  color: var(--indigo);
+}
+.setup-start {
+  max-width: 720px;
+  margin: clamp(20px, 9vh, 105px) auto 0;
+}
+.setup-start h1 {
+  font-size: clamp(27px, 4vw, 36px);
+  margin: 4px 0 25px;
+}
+.setup-start > .plain {
+  margin: 22px auto 0;
+  color: var(--muted);
+}
+.setup-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(250px, 100%), 1fr));
+  gap: 18px;
+}
+.setup-choices button {
+  display: grid;
+  grid-template-rows: auto auto 1fr auto;
+  align-items: start;
+  justify-content: stretch;
+  min-width: 0;
+  text-align: left;
+  padding: 0 22px 22px;
+  border-radius: 15px;
+  overflow: hidden;
+  box-shadow: 0 6px 20px #19203108;
+  font-weight: 400;
+  color: var(--muted);
+}
+.setup-choices button:hover {
+  border-color: #9babdb;
+  background: #fff;
+  box-shadow: 0 6px 20px #19203112;
+}
+.setup-choices canvas,
+.setup-sketch {
+  height: 100px;
+  width: calc(100% + 44px);
+  margin: 0 -22px 10px;
+  object-fit: cover;
+}
+.setup-sketch {
+  display: grid;
+  place-items: center;
+  background: radial-gradient(#344e9b23 1px, transparent 1px) 0 0 / 13px 13px, #edf1fa;
+}
+.setup-sketch svg {
+  background: white;
+  padding: 10px;
+  border-radius: 13px;
+  width: 56px;
+  height: 56px;
+  color: var(--indigo);
+  box-shadow: 0 4px 14px #344e9b18;
+}
+.setup-choices strong {
+  font-size: 19px;
+  color: var(--ink);
+}
+.setup-choices b {
+  margin-top: 10px;
+  color: var(--indigo);
+}
+.setup-guide {
+  margin-bottom: 22px;
+  padding: 15px 18px;
+  border: 1px solid #d5dbec;
+  background: linear-gradient(110deg, #edf1fa, white);
+  border-radius: 13px;
+}
+.setup-guide .grow {
+  min-width: min(185px, 100%);
+}
+.setup-done {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 4px;
+  color: #15574e;
+}
+.setup-code {
+  display: block;
+  background: var(--paper);
+  padding: 12px;
+  margin: 14px 0;
+  user-select: all;
+}
+dialog .setup-choices {
+  gap: 12px;
+}
+dialog .setup-choices :is(canvas, .setup-sketch) {
+  display: none;
+}
+dialog .setup-choices button {
+  grid-template-rows: auto 1fr auto;
+  padding: 15px 18px;
+}
+@media (max-width: 630px) {
+  .setup-start {
+    margin-top: 4px;
+  }
+  .setup-choices button {
+    gap: 5px;
+    padding-bottom: 16px;
+  }
+  .setup-choices :is(canvas, .setup-sketch) {
+    height: 72px;
+  }
+}

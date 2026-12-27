@@ -8,6 +8,9 @@ const statusBadge = (t: Task) => `<span class="pill ${x(t.status)}">${x(statuses
 const handle = (name: string | undefined) =>
   name ? `<span class="handle">${initials(name)}${x(name)}</span>` : 'Без исполнителя'
 function taskList(shown: Task[]) {
+  if (!shown.length && Object.keys(boardQuery()).some((key) => key !== 'archived'))
+    return `<div class="empty">${icon('search')}<h2>Нет совпадений</h2>
+      <button data-action="resetSearch" class="primary">Сбросить фильтры</button></div>`
   const names = memberMap()
   return shown.length
     ? `<div class="list">${shown
@@ -41,6 +44,7 @@ async function openTask(key: string, qa = false) {
   ])
   if (stamp !== sessionEpoch) return
   if (snapshot) tasks = snapshot.rows
+  if (!panel.open) one('.error', app)?.replaceChildren()
   agentWork = work
   inspection = review
   detail = t
@@ -59,24 +63,75 @@ async function refreshTask(id = detail!.id) {
   await loadProject()
   await openTask(id)
 }
-function transitions(t: Task) {
-  const allowed: Record<Status, Status[]> = {
-    todo: ['in_progress', 'in_review', 'done'],
-    in_progress: ['todo', 'in_review', 'done'],
-    in_review: ['in_progress', 'done'],
-    done: ['in_progress'],
+// The write was acknowledged. A failed refresh must never repeat it.
+async function afterTaskSave(form: HTMLFormElement, read: () => Promise<void>) {
+  try {
+    await read()
+  } catch (error) {
+    if (!(error instanceof TypeError) || !form.isConnected) throw error
+    for (const control of form.querySelectorAll('input, textarea, select, button:not([data-action=close])'))
+      control.setAttribute('disabled', '')
+    report('Изменения сохранены. Нет связи с сервером, данные не обновились.')
+    const retry = document.createElement('button')
+    retry.type = 'button'
+    retry.textContent = 'Повторить чтение'
+    retry.addEventListener('click', () => run(() => afterTaskSave(form, read)))
+    one('.error', panel).append(' ', retry)
+    retry.focus()
   }
-  return `<form data-form="transition" class="row wrap">
-    <select name="status" aria-label="Статус">${opts(Object.fromEntries([t.status, ...allowed[t.status]].map((v) => [v, statuses[v]])), t.status)}</select>
+}
+const allowedTransitions: Record<Status, Status[]> = {
+  todo: ['in_progress', 'in_review', 'done'],
+  in_progress: ['todo', 'in_review', 'done'],
+  in_review: ['in_progress', 'done'],
+  done: ['in_progress'],
+}
+function transitions(t: Task) {
+  return `<form data-form="transition" class="row wrap" data-status="${t.status}" data-rev="${t.revision}">
+    <select name="status" aria-label="Статус">${opts(Object.fromEntries([t.status, ...allowedTransitions[t.status]].map((v) => [v, statuses[v]])), t.status)}</select>
     ${t.status === 'done' ? '<input name="reason" placeholder="Причина повторного открытия" aria-label="Причина повторного открытия" required>' : ''}
     <button class="primary" disabled>Перевести</button>
     <button type="button" class="plain" data-action="edit">${icon('edit')}Изменить</button>
   </form>`
 }
+function confirmStatusChange(form: HTMLFormElement, latest: Task, sprint = '') {
+  const moving = form.dataset.form === 'move'
+  const selected = val(form, 'status') as Status
+  const current = latest.status
+  const allowed = allowedTransitions[current]
+  form.dataset.status = current
+  const reason = one<HTMLInputElement>('[name=reason]', form)
+  if (!reason && current === 'done')
+    one('[name=status]', form).insertAdjacentHTML(
+      'afterend',
+      '<input name="reason" placeholder="Причина повторного открытия" aria-label="Причина повторного открытия">',
+    )
+  else if (reason) reason.disabled = current !== 'done'
+  if (!moving) {
+    const choices = [current, ...allowed]
+    if (!choices.includes(selected)) choices.push(selected)
+    const select = one<HTMLSelectElement>('[name=status]', form)
+    select.innerHTML = opts(Object.fromEntries(choices.map((v) => [v, statuses[v]])), selected)
+    one<HTMLInputElement>('[name=reason]', form)?.toggleAttribute('required', current === 'done')
+  }
+  const submit = one<HTMLButtonElement>('button.primary', form)
+  submit.disabled = latest.archived || (!moving && !allowed.includes(selected))
+  submit.textContent = moving ? 'Подтвердить перемещение' : 'Подтвердить перевод'
+  if (latest.archived) one<HTMLSelectElement>('[name=status]', form).disabled = true
+  const warning = one('.warning', form) || document.createElement('p')
+  form.prepend(warning)
+  warning.className = 'warning'
+  warning.tabIndex = -1
+  warning.textContent = `На сервере · ${latest.key} · ${latest.title} · ${statuses[current]}${sprint}. ` +
+    (latest.archived ? 'Задача в архиве.' : submit.disabled
+      ? 'Выбранный переход больше недоступен. Выберите другой статус.'
+      : 'Ваш выбор сохранён. Проверьте и подтвердите изменение.')
+  warning.focus()
+}
 const fieldTitles: Record<string, string> = {
   title: 'Название',
   description: 'Описание',
-  assignee_id: 'Ответственный',
+  assignee_id: 'Исполнитель',
   team_id: 'Команда',
   priority: 'Приоритет',
   discipline: 'Дисциплина',
@@ -211,11 +266,17 @@ function renderDetail(t: TaskView, events: Activity[]) {
   })
   const note = (heading: string, v?: string) => (v ? `<h3>${heading}</h3><p class="prose">${x(v)}</p>` : '')
   const parentTask = tasks.find((p) => p.id === t.parent_id)
+  if (workItem(t)) {
+    const placement = tasks.find((row) => row.id === t.id)
+    const sprint = planning.sprints.find((s) => s.id === placement?.sprint_id)
+    values.push(`<div><dt>Спринт</dt><dd>${x(sprint?.name || 'Бэклог')}</dd></div>`)
+  }
   const choices = tasks.filter((q) => q.id !== t.id)
   const linkOpts = Object.fromEntries(choices.map((q) => [q.id, q.key + ' · ' + q.title]))
   modal(
     `${taskBadge(t)} <span class="subtle">${x(types[t.type])} · v${t.revision}</span>`,
     `
+    ${demoTaskNotice(t)}
     <h1>${x(t.title)}</h1>
     ${t.old_keys?.length ? `<p class="old-keys">Ключи Jira · ${t.old_keys.map(x).join(', ')}</p>` : ''}
     ${edit ? transitions(t) : statusBadge(t)}
@@ -226,10 +287,10 @@ function renderDetail(t: TaskView, events: Activity[]) {
     <div id="delegation">${agentPane(t)}</div>
     ${note('Описание', t.description)}${note('Шаги воспроизведения', t.steps)}${note('Ожидалось', t.expected)}${note('Получилось', t.actual)}
     ${project?.knowledge && !project.archived && !t.archived ? '<task-knowledge></task-knowledge>' : ''}
-    ${t.parent_id ? `<p>Родитель · ${taskTag(parentTask || { id: t.parent_id, key: t.parent_id, title: 'Открыть', status: t.status })}</p>` : ''}
+    ${t.parent_id ? `<p>${parentTask?.type === 'epic' ? 'Эпик' : 'Родитель'} · ${taskTag(parentTask || { id: t.parent_id, key: t.parent_id, title: 'Открыть', status: t.status })}</p>` : ''}
     ${t.children.length ? `<h3>Дочерние задачи</h3>${t.children.map((c) => `<p>${taskTag(c)}</p>`).join('')}` : ''}
     ${t.attachments.length || edit ? `<h3>Вложения</h3>${attachmentView(t)}${edit ? '<label class="file-picker">Добавить файл · до 25 МиБ<input type="file" id="attachment"></label>' : ''}` : ''}
-    ${t.links.length || (edit && choices.length) ? '<h3>Связи</h3>' : ''}
+    ${t.links.length || (edit && choices.length) ? '<h3>Зависимости</h3>' : ''}
     ${t.links
       .map(
         (l) => `<div class="row line"><span>${x(linkNames[l.kind])}</span>
@@ -275,7 +336,7 @@ function showTaskEditor(t?: TaskView) {
     <div class="pair">
       ${t ? '' : `<label>Тип<select name="type">${opts(types, kind)}</select></label>`}
       <label>Приоритет<select name="priority">${opts(priorities, t?.priority ?? 'medium')}</select></label>
-      <label>Ответственный<select name="assignee_id">${opts(memberMap(), t?.assignee_id ?? (currentPage === 'assigned' ? me!.user_id : ''), 'Без исполнителя')}</select></label>
+      <label>Исполнитель<select name="assignee_id">${opts(memberMap(), t?.assignee_id ?? (currentPage === 'assigned' ? me!.user_id : ''), 'Без исполнителя')}</select></label>
       <label>Команда<select name="team_id">${opts(teamMap(), t ? t.team_id : teamId, 'Без команды')}</select></label>
     </div>
     ${area('description')}

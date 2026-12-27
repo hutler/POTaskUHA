@@ -127,7 +127,7 @@ function boardTools() {
   const saved = Object.fromEntries(planning.saved.map((s) => [s.id, s.name + (s.shared ? ' · проект' : '')]))
   const pill = (id: string, label: string, svg: keyof typeof paths, pressed = false) =>
     `<button class="chip" data-action="${id}" aria-pressed="${pressed}" title="${label}">${icon(svg)}${label}</button>`
-  const filterActive = Object.keys(filters).length
+  const filterActive = Object.keys(filters).length || teamId
   return `<div class="controls row wrap">
     ${currentPage === 'assigned' ? '' : `<div class="members">${buttons}</div>`}
     ${teamSelector()}
@@ -166,7 +166,7 @@ function boardView(name: string) {
     .map((status) => {
       const col = b.items.filter((t) => t.status === status)
       return `<section class="column" data-status="${status}">
-      <h3 class="row"><i class="dot ${status}"></i>${statuses[status]}<span class="counter">${b.counts?.[status] ?? col.length}</span></h3>
+      <h3 class="row"><i class="dot ${status}"></i><span id="column-${status}">${statuses[status]}</span><span class="counter">${b.counts?.[status] ?? col.length}</span></h3>
       ${col.map(taskCard).join('')}
       ${!col.length ? '<div class="placeholder">Нет задач</div>' : ''}
     </section>`
@@ -192,7 +192,7 @@ function taskCard(t: Task) {
   const d = t.discipline || types[t.type]
   const tag = ['Геймплей', 'Арт', 'Звук', 'Интерфейс', 'Движок', 'Дизайн'].indexOf(d)
   return `<article class="ticket" data-task="${x(t.id)}" draggable="${move}">
-    <a class="task-row" data-action="open" data-id="${x(t.key)}" href="${taskUrl(t.key)}" draggable="false">
+    <a class="task-row" data-action="open" data-id="${x(t.key)}" href="${taskUrl(t.key)}" draggable="false" aria-describedby="column-${t.status}">
       <span class="row">${taskBadge(t)}
       <span class="priority ${t.priority}" aria-label="Приоритет · ${x(priorities[t.priority])}" title="${x(priorities[t.priority])}">${prioritySymbols[t.priority]}</span></span>
       ${t.preview_id ? `<img loading="lazy" src="${apiRoot + taskPath(t.id) + '/attachments/' + enc(t.preview_id)}?preview=true" alt="">` : ''}
@@ -228,7 +228,7 @@ function filterDialog() {
     <label>Текст или ключ<input name="q" value="${x(f.q)}"></label>
     <div class="pair">
      ${checks('status', 'Статус', statuses)}${checks('type', 'Тип', types)}
-     ${checks('team', 'Команда', { none: 'Без команды', ...teamMap() })}${checks('assignee', 'Ответственный', { me: 'Мои', none: 'Без исполнителя', ...memberMap() })}
+     ${checks('team', 'Команда', { none: 'Без команды', ...teamMap() })}${checks('assignee', 'Исполнитель', { me: 'Мои', none: 'Без исполнителя', ...memberMap() })}
      ${checks('sprint', 'Спринт', { backlog: 'Бэклог', active: 'Активные', ...sprintMap() })}
      ${checks('discipline', 'Дисциплина', named(tasks.map((t) => t.discipline || '')))}
      ${checks('version', 'Версия', versions)}
@@ -277,4 +277,5 @@ async function applyFilters(form: HTMLFormElement) {
   currentPage = 'tasks'
   filters = Object.fromEntries(Object.entries(query).map(([k, v]) => [k, String(v)]))
   await refreshBoard()
+  one('[data-action=filters]')?.focus()
 }

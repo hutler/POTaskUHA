@@ -4,6 +4,7 @@ interface User {
   admin: boolean
 }
 interface Project {
+  demo?: boolean
   id: string
   key: string
   name: string
@@ -128,11 +129,11 @@ class RequestError extends Error {
     super(messages[code] || msg || code)
   }
 }
-async function request<T>(path: string, method = 'GET', body?: unknown, revision?: number, signal?: AbortSignal): Promise<T> {
+async function request<T>(path: string, method = 'GET', body?: unknown, revision?: number, signal?: AbortSignal, idempotencyKey?: string): Promise<T> {
   const headers: Record<string, string> = {}
   if (method !== 'GET') {
     headers['X-Potask'] = '1'
-    if (!path.startsWith('/auth/')) headers['Idempotency-Key'] = crypto.randomUUID()
+    if (!path.startsWith('/auth/')) headers['Idempotency-Key'] = idempotencyKey ?? crypto.randomUUID()
     if (body !== undefined) headers['Content-Type'] = 'application/json'
     if (revision !== undefined) headers['If-Match'] = '"' + revision + '"'
   }
@@ -142,7 +143,8 @@ async function request<T>(path: string, method = 'GET', body?: unknown, revision
   try {
     response = await fetch(apiRoot + path, options)
   } catch (e) {
-    if (signal?.aborted || !headers['Idempotency-Key']) throw e
+    // Callers providing their own key reconcile with the server before resubmitting.
+    if (signal?.aborted || idempotencyKey !== undefined || !headers['Idempotency-Key']) throw e
     response = await fetch(apiRoot + path, options)
   }
   const envelope = await response.json()
@@ -155,6 +157,7 @@ async function request<T>(path: string, method = 'GET', body?: unknown, revision
 async function items<T>(path: string) {
   return (await request<{ items: T[] }>(path)).items
 }
-const send = <T>(path: string, body: unknown, revision?: number) => request<T>(path, 'POST', body, revision)
+const send = <T>(path: string, body: unknown, revision?: number, idempotencyKey?: string) =>
+  request<T>(path, 'POST', body, revision, undefined, idempotencyKey)
 const patch = <T>(path: string, body: unknown, revision: number) => request<T>(path, 'PATCH', body, revision)
 const removeItem = (path: string) => request(path, 'DELETE')

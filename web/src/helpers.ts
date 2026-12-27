@@ -1,6 +1,35 @@
 const app = document.querySelector<HTMLElement>('#app')!
 const panel = document.querySelector<HTMLDialogElement>('#panel')!
 const toast = document.querySelector<HTMLElement>('#toast')!
+// The board may have been replaced by a save or a project event while the dialog was open.
+let panelOrigin: { view: string; top: number; left: number; chartTop: number; chartLeft: number } | null = null
+const viewKey = () => JSON.stringify([me?.user_id, project?.id, currentPage, boardMode, boardQuery()])
+function rememberPanelOrigin(button: HTMLElement) {
+  returnFocus = button
+  panelOrigin = null
+  if (!['open', 'openQA', 'move', 'dates'].includes(button.dataset.action || '')) return
+  const chart = one('.gantt-scroll')
+  panelOrigin = {
+    view: viewKey(), left: window.scrollX, top: window.scrollY,
+    chartTop: chart?.scrollTop ?? 0, chartLeft: chart?.scrollLeft ?? 0,
+  }
+}
+function restorePanelOrigin() {
+  const button = returnFocus
+  const saved = panelOrigin
+  returnFocus = null
+  panelOrigin = null
+  if (!saved) return button?.focus()
+  if (!button || viewKey() !== saved.view) return
+  const matches = Array.from(app.querySelectorAll<HTMLElement>('[data-action]')).filter(
+    (el) => el.dataset.action === button.dataset.action && el.dataset.id === button.dataset.id,
+  )
+  const origin = matches.find((el) => el.className === button.className) ?? matches[0]
+  one('.gantt-scroll')?.scrollTo(saved.chartLeft, saved.chartTop)
+  window.scrollTo(saved.left, saved.top)
+  if (origin) origin.focus({ preventScroll: true })
+  else one('[data-action=filters]')?.focus()
+}
 const enc = encodeURIComponent
 const escapeHTML = (v: unknown) =>
   String(v ?? '').replace(

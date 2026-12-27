@@ -37,6 +37,9 @@ jobs:
       - run: node scripts/ci-reports.mjs run tests/cli-writes.mjs
       - run: node scripts/ci-reports.mjs run tests/ux-prototype.mjs
       - run: node scripts/ci-reports.mjs run tests/ux-server.mjs
+      - run: node scripts/ci-reports.mjs run tests/ux-onboarding.mjs
+      - run: node scripts/ci-reports.mjs run tests/ux-demo.mjs
+      - run: node scripts/ci-reports.mjs run tests/ux-navigation.mjs
       - run: node scripts/ci-reports.mjs run tests/ux-board.mjs
       - run: node scripts/ci-reports.mjs run tests/ux-quality.mjs
       - run: node scripts/ci-reports.mjs run tests/ux-gantt.mjs

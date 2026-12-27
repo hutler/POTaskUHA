@@ -36,8 +36,7 @@ async function saveTask(form: HTMLFormElement) {
     const body = Object.fromEntries(Object.entries(values).filter(([, v]) => v !== null))
     const result = await send<Task>(projectBase() + '/tasks', body)
     if (currentPage === 'archive') currentPage = 'tasks'
-    await refreshTask(result.id)
-    return
+    return afterTaskSave(form, () => refreshTask(result.id))
   }
   const path = taskPath(detail.id)
   const changes = onlyChanged(values, JSON.parse(form.dataset.initial!))
@@ -66,7 +65,7 @@ async function saveTask(form: HTMLFormElement) {
     one('#comparison section').scrollIntoView()
     return
   }
-  await refreshTask()
+  await afterTaskSave(form, () => refreshTask())
 }
 function editComment(id: string) {
   const c = detail!.comments.find((c) => c.id === id)!
@@ -96,8 +95,17 @@ async function editDetail(form: HTMLFormElement) {
     path = taskPath(t.id)
   switch (form.dataset.form) {
     case 'transition':
-      await send(path + '/transitions', Object.fromEntries(new FormData(form)), t.revision)
-      break
+      try {
+        await send(path + '/transitions', Object.fromEntries(new FormData(form)), Number(form.dataset.rev))
+      } catch (e) {
+        if (!(e instanceof RequestError && e.status === 412)) throw e
+        const latest = await request<Task>(path)
+        if (!form.isConnected) return
+        form.dataset.rev = String(latest.revision)
+        confirmStatusChange(form, latest)
+        return
+      }
+      return afterTaskSave(form, () => refreshTask(t.id))
     case 'archiveTask':
       await patch(path, { archived: !t.archived }, t.revision)
       exitPanel()

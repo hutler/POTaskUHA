@@ -81,7 +81,12 @@ async function updateDates(id: string, revision: number, data: Interval) {
     await refreshBoard()
     throw error
   }
-  if (panel.open) exitPanel()
+  const form = one<HTMLFormElement>('[data-form=dates]', panel)
+  if (form)
+    return afterTaskSave(form, async () => {
+      await refreshBoard()
+      if (form.isConnected) exitPanel()
+    })
   await refreshBoard()
   const button = Array.from(app.querySelectorAll<HTMLElement>('.gantt-dates')).find(
     (el) => el.dataset.id === id,

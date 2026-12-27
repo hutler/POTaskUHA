@@ -21,15 +21,7 @@ function clearPanel() {
   panel.close()
   panel.replaceChildren()
   detail = null
-  if (returnFocus?.isConnected) returnFocus.focus()
-  else if (returnFocus?.dataset.action === 'open') {
-    const key = returnFocus.dataset.id!
-    const origin = Array.from(app.querySelectorAll<HTMLElement>('[data-action=open]')).find(
-      (row) => row.dataset.id === key,
-    )
-    origin?.focus()
-  }
-  returnFocus = null
+  restorePanelOrigin()
 }
 function exitPanel() {
   if (detail) history.replaceState(null, '', taskUrl())
@@ -61,13 +53,14 @@ function showAuth(activate = false, msg = '') {
   app.innerHTML = `<section class="signin">
     <article>
       <div class="hero"><canvas width="432" height="155" id="coast" aria-hidden="true"></canvas>${logo}</div>
-      <form data-form="auth" id="auth">
+      <form data-form="auth" id="auth" method="post">
         <h1>${activate ? 'Активация доступа' : 'Вход в команду'}</h1>
         ${errBox}
-        ${activate ? '<label>Код активации<input name="code" type="password" autocomplete="one-time-code" required></label><small>Код выдаёт владелец проекта. При первом запуске возьмите его из файла activation.txt на сервере.</small>' : ''}
+        ${activate ? '<label>Код активации<input name="code" type="password" autocomplete="one-time-code" required aria-describedby="code-source"></label><small id="code-source">При первом запуске откройте activation.txt в каталоге данных сервера. Для входа по приглашению используйте код и имя от владельца. Код действует один раз в течение 24 часов.</small>' : ''}
         <label>Имя пользователя<input name="username" autocomplete="username" required minlength="2" maxlength="64"></label>
         <label>Пароль<input name="password" type="password" required autocomplete="${activate ? 'new' : 'current'}-password" ${activate ? 'minlength="12" maxlength="128" placeholder="Не менее 12 символов"' : ''}></label>
         <button class="accent">${activate ? 'Активировать' : 'Войти'}</button>
+        ${activate ? '' : '<small class="setup-intro">Впервые здесь? Активируйте доступ владельца или примите приглашение в проект.</small>'}
         <button type="button" class="plain" data-action="${activate ? 'signin' : 'activate'}">${activate ? 'Вернуться ко входу' : 'У меня есть код активации'}</button>
       </form>
     </article>
@@ -77,12 +70,31 @@ function showAuth(activate = false, msg = '') {
   one('input').focus()
 }
 async function auth(form: HTMLFormElement) {
-  const code = val(form, 'code').trim()
-  await send('/auth/' + (code ? 'activate' : 'login'), {
-    username: val(form, 'username').trim(),
-    password: val(form, 'password'),
-    ...(code ? { code } : {}),
-  })
+  const activation = form.querySelector<HTMLInputElement>('[name=code]')
+  const code = activation?.value.trim()
+  const password = one<HTMLInputElement>('[name=password]', form)
+  const username = val(form, 'username').trim()
+  try {
+    if (activation && !code) return report('Введите одноразовый код активации.')
+    await send('/auth/' + (activation ? 'activate' : 'login'), {
+      username,
+      password: password.value,
+      ...(activation ? { code } : {}),
+    })
+  } catch (e) {
+    if (e instanceof RequestError && e.status < 500) {
+      if (!activation || e.status !== 401) throw e
+      return report('Проверьте код и имя. Уже активировали доступ? Вернитесь ко входу. Если код истёк, попросите новый у владельца или обратитесь к администратору сервера.')
+    }
+    // The activation may have succeeded. Never submit the code again automatically.
+    const user = await request<User>('/whoami').catch(() => null)
+    if (!user || user.username.toLowerCase() !== username.toLowerCase())
+      return showAuth(false, 'Ответ сервера потерян. Проверьте соединение и попробуйте войти по имени и паролю.')
+  } finally {
+    if (activation) activation.value = ''
+    password.value = ''
+  }
+  if (!form.isConnected) return
   sessionChannel.postMessage('changed')
   await reload()
 }
@@ -108,7 +120,7 @@ async function reload() {
   const visible = await items<Project>('/projects')
   if (stamp !== sessionEpoch) return
   const [projectKey, key, section] = getRoute()
-  const selected = visible.find((p) => p.key === projectKey) || (projectKey ? null : visible[0])
+  const selected = visible.find((p) => p.key === projectKey) || (projectKey || location.hash === '#/' ? null : visible[0])
   if (
     !project ||
     project.id !== selected?.id ||
@@ -253,7 +265,7 @@ function renderApp() {
     ['extensions', 'Расширения', 'plugins'],
   ] as const
   const name = pages.find(([k]) => k === currentPage)![1]
-  const available = Object.fromEntries(projects.map((p) => [p.key, p.name + (p.archived ? ' · Архив' : '')]))
+  const available = Object.fromEntries(projects.map((p) => [p.key, projectLabel(p)]))
   const menu = project
     ? pages
         .filter(([id]) => !adminPage(id) || project?.role === 'owner')
@@ -283,13 +295,15 @@ function renderApp() {
         ${writable() && !adminPage() && currentPage !== 'people' ? `<button data-action="create" class="accent">${icon('add')}Создать</button>` : ''}
       </header>
       <section id="content">${errBox}<div id="offline" role="status">${offline ? offlineText : ''}</div>
+        ${project?.demo ? demoBanner() : ''}
         ${
           project
             ? projectView(name)
-            : `<div class="empty"><h2>Выберите проект</h2>${me!.admin ? '<button data-action="project" class="primary">Создать проект</button>' : '<p>Если проекта ещё нет, попросите владельца добавить вас в команду.</p>'}</div>`
+            : projectChoices()
         }
       </section>
     </div>`
+  renderOnboarding()
   drawCoast(one('#coast'))
   const chart = one('.gantt-scroll')
   if (chart && previousPosition) chart.scrollTo(previousPosition[0], previousPosition[1])

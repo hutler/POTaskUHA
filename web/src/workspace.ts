@@ -63,6 +63,10 @@ async function workspaceAction(action: string, id: string) {
       return setFilter('type', filters.type === 'bug' ? '' : 'bug')
     case 'filters':
       return filterDialog()
+    case 'resetSearch':
+      if (currentPage !== 'archive') currentPage = 'tasks'
+      resetView(true)
+      return refreshBoard('query')
     case 'clear':
       resetView(true)
       return refreshBoard()
@@ -131,8 +135,10 @@ async function workspaceSubmit(form: HTMLFormElement) {
     case 'importReport':
       return importReport(form)
     case 'search':
-      resetView(true)
-      currentPage = 'tasks'
+      if (!workplace()) {
+        resetView(true)
+        currentPage = 'tasks'
+      }
       return setFilter('q', data.q?.trim() || '', 'query')
     case 'filters':
       return applyFilters(form)
