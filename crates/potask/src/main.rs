@@ -2,6 +2,8 @@ mod assets;
 mod client;
 mod deploy;
 mod http;
+mod knowledge;
+mod knowledge_transport;
 mod local;
 mod maintenance;
 mod mcp;

@@ -245,11 +245,17 @@ async fn start_with(
     // The listener handed off to Tokio must not block a runtime worker on accept.
     listener.set_nonblocking(true).map_err(|_| internal())?;
     let addr = listener.local_addr().map_err(|_| internal())?;
+    // The adapter is optional. Its listener lives only as long as this invocation of serve.
+    let adapter = crate::knowledge::start(root, &store).unwrap_or_else(|_| {
+        eprintln!("SHARillA отключена. Проверьте конфигурацию адаптера и выделенный порт.");
+        None
+    });
+    let transport = adapter.as_ref().map(|(transport, _)| transport.clone());
     eprintln!("POTaskUHA {} https://{addr}", env!("CARGO_PKG_VERSION"));
     axum_server::from_tcp_rustls(listener, config)
         .map_err(|_| internal())?
         .handle(handle)
-        .serve(crate::http::router(store).into_make_service())
+        .serve(crate::http::router(store, transport).into_make_service())
         .await
         .map_err(|_| internal())?;
     Ok(json!({"status":"stopped"}))

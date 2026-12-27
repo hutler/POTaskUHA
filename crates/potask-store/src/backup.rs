@@ -93,6 +93,8 @@ fn sanitize(root: &Path) -> Result<()> {
         PRAGMA secure_delete=ON;
         PRAGMA temp_store=MEMORY;
         BEGIN IMMEDIATE;
+        DROP TABLE IF EXISTS knowledge_bindings;
+        DROP TABLE IF EXISTS knowledge_receipts;
         UPDATE assignments SET generation=generation+1,agent=NULL,status='queued',lease_until=NULL
             WHERE status='running';
         UPDATE connections SET generation=generation+1,lease_until=0;

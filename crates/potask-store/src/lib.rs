@@ -9,6 +9,7 @@ mod extensions;
 mod feed;
 mod files;
 mod imports;
+mod knowledge;
 mod permalinks;
 mod planning;
 mod quality;
@@ -19,6 +20,7 @@ mod tasks;
 
 use chrono::Utc;
 pub use error::{Error, Result};
+pub use knowledge::KnowledgeTrust;
 use rusqlite::{Connection, OpenFlags, OptionalExtension, TransactionBehavior, params};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};

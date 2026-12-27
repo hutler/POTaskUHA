@@ -22,6 +22,8 @@ chrono = "0.4"
 csv = "1.4"
 clap = { version = "4", features = ["derive", "env"] }
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
+hyper = { version = "1", features = ["client", "server", "http1"] }
+hyper-util = { version = "0.1", features = ["service", "tokio"] }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
 rand = "0.8"
 rcgen = "0.14"
@@ -32,4 +34,5 @@ serde_json = "1"
 sha2 = "0.10"
 tempfile = "3"
 tokio = { version = "1", features = ["full"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring"] }
 uuid = { version = "1", features = ["v4"] }

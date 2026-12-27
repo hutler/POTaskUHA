@@ -131,6 +131,7 @@ fn check_portable(db: &Connection) -> Result<()> {
         "SELECT EXISTS(SELECT 1 FROM sessions) OR EXISTS(SELECT 1 FROM invitations)
         OR EXISTS(SELECT 1 FROM users WHERE password_hash IS NOT NULL)
         OR EXISTS(SELECT 1 FROM page_secret) OR EXISTS(SELECT 1 FROM adapter_keys)
+        OR EXISTS(SELECT 1 FROM sqlite_schema WHERE name IN ('knowledge_bindings','knowledge_receipts'))
         OR EXISTS(SELECT 1 FROM extension_plans)
         OR EXISTS(SELECT 1 FROM assignments WHERE status='running' OR lease_until IS NOT NULL)
         OR EXISTS(SELECT 1 FROM connections WHERE lease_until!=0)",
@@ -162,6 +163,13 @@ fn check_schema(db: &Connection) -> Result<()> {
     let reference = Connection::open_in_memory()?;
     reference.execute_batch(include_str!("../v1.sql"))?;
     migrate(&reference)?;
+    // The local consent tables are installed only on opt-in and stripped from snapshots.
+    if db
+        .prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='knowledge_bindings'")?
+        .exists([])?
+    {
+        reference.execute_batch(include_str!("../knowledge.sql"))?;
+    }
     if definitions(db)? != definitions(&reference)? {
         return Err(invalid());
     }

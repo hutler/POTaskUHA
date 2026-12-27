@@ -1291,6 +1291,8 @@ dependencies = [
  "base64 0.22.1",
  "clap",
  "futures-util",
+ "hyper",
+ "hyper-util",
  "potask-connectors",
  "potask-ops",
  "potask-store",
@@ -1302,6 +1304,7 @@ dependencies = [
  "sha2",
  "tempfile",
  "tokio",
+ "tokio-rustls",
  "uuid",
  "windows-sys 0.61.2",
 ]

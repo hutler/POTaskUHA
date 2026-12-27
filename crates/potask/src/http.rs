@@ -21,12 +21,14 @@ use uuid::Uuid;
 #[derive(Clone)]
 struct Server {
     store: Store,
+    knowledge: Option<crate::knowledge_transport::Transport>,
     changes: watch::Sender<()>,
 }
 
-pub fn router(store: Store) -> Router {
+pub fn router(store: Store, knowledge: Option<crate::knowledge_transport::Transport>) -> Router {
     let server = Server {
         store,
+        knowledge,
         changes: watch::channel(()).0,
     };
     let worker = server.clone();
@@ -196,6 +198,14 @@ async fn execute(server: Server, req: Request, id: &str) -> Result<Response> {
         );
     }
     op.validate(&payload)?;
+    if op.name.starts_with("knowledge.") {
+        let transport = server
+            .knowledge
+            .ok_or_else(|| Fault::new("not_found", "Операция недоступна"))?;
+        let data =
+            crate::knowledge::user(server.store, transport, &op.name, token, payload).await?;
+        return Ok(Json(envelope(id, Ok(data))).into_response());
+    }
     if stream {
         return events(server, token, payload).await;
     }
@@ -210,11 +220,22 @@ async fn execute(server: Server, req: Request, id: &str) -> Result<Response> {
     };
     let preview = payload["preview"] == true;
     payload["request_id"] = json!(id);
-    let (mut data, queue, writer) =
-        tokio::task::spawn_blocking(move || store.timed_call(&op.name, &token, payload))
-            .await
-            .map_err(|_| internal())?
-            .map_err(storage)?;
+    let (mut data, queue, writer) = tokio::task::spawn_blocking(move || {
+        let project = payload["project_id"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned();
+        let mut answer = store.timed_call(&op.name, &token, payload)?;
+        if matches!(op.name.as_str(), "project.list" | "capabilities")
+            && let Some(t) = server.knowledge
+        {
+            crate::knowledge::discover(&store, &t, &token, &op.name, &project, &mut answer.0);
+        }
+        Ok(answer)
+    })
+    .await
+    .map_err(|_| internal())?
+    .map_err(storage)?;
     if op.writes() {
         server.changes.send_replace(());
     }

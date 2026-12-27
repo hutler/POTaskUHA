@@ -27,10 +27,14 @@ const FIELDS: &[&str] = &[
 
 // Resolve keys within this project; never fall back to a global lookup.
 pub(super) fn resolve(ctx: &Request, key: &str) -> Result<String> {
-    Ok(ctx.db.query_row(
+    resolve_in(ctx.db, ctx.project, key)
+}
+
+pub(super) fn resolve_in(db: &Connection, project: &str, key: &str) -> Result<String> {
+    Ok(db.query_row(
         "SELECT id FROM tasks WHERE project=?1 AND (id=?2 OR key=?3)
          UNION ALL SELECT task FROM import_aliases WHERE project=?1 AND alias=?3 LIMIT 1",
-        params![ctx.project, key, key.to_ascii_uppercase()],
+        params![project, key, key.to_ascii_uppercase()],
         |r| r.get(0),
     )?)
 }
@@ -617,16 +621,16 @@ fn detail(ctx: &Request, id: &str, mut t: Value) -> Result<Value> {
     Ok(t)
 }
 
-fn preview(ctx: &Request, id: &str) -> Result<Value> {
+pub(super) fn preview(db: &Connection, project: &str, id: &str) -> Result<Value> {
     // Select only the shared fields. Future task extensions stay private by default.
-    Ok(ctx.db.query_row(
+    Ok(db.query_row(
         "SELECT p.key,t.key,json_extract(t.fields,'$.title'),t.status,t.revision
          FROM tasks t JOIN projects p ON p.id=t.project
          WHERE t.project=? AND t.id=? AND t.archived=0",
-        params![ctx.project, id],
+        params![project, id],
         |r| {
             Ok(json!({
-                "project_id":ctx.project,
+                "project_id":project,
                 "project_key":r.get::<_,String>(0)?,
                 "task_id":id,
                 "task_key":r.get::<_,String>(1)?,
@@ -680,7 +684,7 @@ pub(super) fn execute(ctx: &Request) -> Result<Value> {
     }
     let id = resolve(ctx, text(ctx.input, "task_id")?)?;
     if ctx.op == "task.preview" {
-        return preview(ctx, &id);
+        return preview(ctx.db, ctx.project, &id);
     }
     let task = load(ctx, &id)?;
     if task["archived"] == true

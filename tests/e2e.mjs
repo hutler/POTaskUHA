@@ -115,7 +115,7 @@ async function api(method, path, token, body, options = {}) {
   const { status } = response
   const label = method + ' ' + path + ' → ' + status + ' ' + (result.error?.code || '')
   if (options.fail) {
-    assert(status >= 400 && status < 500 && result.error?.code, label)
+    assert(status >= 400 && (status < 500 || status === options.status) && result.error?.code, label)
     if (options.fail !== true) assert.equal(result.error.code, options.fail, label)
     if (options.status) assert.equal(status, options.status, label)
     return result.error
@@ -460,7 +460,7 @@ async function withProject(test, previousBinary) {
 
 export {
   withProject, get, post, patch, del, api, send, cli, remote, tokenFile, mcp,
-  stopChild, startServer, children, address, ca, temp, root, cert, local,
+  stopChild, startServer, children, server, address, ca, temp, root, cert, local,
 }
 
 if (import.meta.main ?? resolve(process.argv[1] || '.') === import.meta.filename) {
