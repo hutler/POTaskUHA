@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   baseline:
-    name: ${{ matrix.os }} · RC3 update and M05 isolation · A16 blocked
+    name: ${{ matrix.os }} · RC3 update and M06 isolation · A16 blocked
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -36,19 +36,19 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: hutler/SHARillA
-          ref: 9057ceb4f2020390bbb53b06d18d928a2654b6af
-          path: target/m05
+          ref: 09de2b74082cfd0c0e0b7be5c011c2cf30682acb
+          path: target/m06
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 24
       - run: rustup default stable
       - run: rustc -Vv
-      - name: Build current tracker, RC3 and SHARillA M05 in separate roots
+      - name: Build current tracker, RC3 and SHARillA M06 in separate roots
         shell: bash
         run: |
           set -eu
-          for root in . target/rc3 target/m05
+          for root in . target/rc3 target/m06
           do
             (
               cd "$root"
@@ -62,8 +62,8 @@ jobs:
         shell: bash
         run: |
           node scripts/knowledge-check.mjs "target/debug/potask$EXE" \
-            "target/rc3/target/debug/potask$EXE" "target/m05/target/debug/sharilla$EXE" \
-            target/m16-report --baseline-m05
+            "target/rc3/target/debug/potask$EXE" "target/m06/target/debug/sharilla$EXE" \
+            target/m16-report --baseline-m06
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -9,8 +9,9 @@ import { children, get, post, temp, withProject } from './e2e.mjs'
 import { withPages } from './sharilla-stand.mjs'
 
 const [tracker, knowledge, out, baseline] = process.argv.slice(2)
-assert(tracker && out && !existsSync(out) && (!baseline || baseline === '--baseline-m05'),
-  'node tests/knowledge-native.mjs POTASK SHARILLA NEW.json [--baseline-m05]')
+const versions = new Map([['--baseline-m05', 'sharilla 0.5.0'], ['--baseline-m06', 'sharilla 0.6.0']])
+assert(tracker && out && !existsSync(out) && (!baseline || versions.has(baseline)),
+  'node tests/knowledge-native.mjs POTASK SHARILLA NEW.json [--baseline-m05 | --baseline-m06]')
 const report = {
   schema: 1, system: process.platform, os: release(), arch: process.arch, node: process.version,
   services: {}, a14: 'blocked', a15: 'blocked', a16: 'blocked', cleanup: false,
@@ -46,6 +47,20 @@ async function probe({ page, changePage, localRequest }) {
   assert.equal((await send(path + '/revisions/1', 'GET', null, a)).body, page.body)
   assert.equal((await send(path, 'GET', null, a)).body, next.body)
   await send(path, 'GET', null, b, 404)
+  if (report.services.sharilla.version.toLowerCase() === 'sharilla 0.6.0') {
+    // Personal author-only drafts are separate from proposed assignment drafts.
+    const { spaces } = await send('/api/v1/pages', 'GET')
+    const space = spaces.find(s => s.id === 'main')
+    const body = { space_id: space.id, stamp: space.stamp, page_id: page.id,
+      base_revision: next.revision, title: 'Local note', body: randomUUID() }
+    const created = await send('/api/v1/drafts', 'POST', body)
+    const draft = '/api/v1/drafts/' + created.id
+    assert((await send(draft, 'GET')).body === body.body)
+    await send(draft, 'GET', null, a, 404)
+    assert.deepEqual(await send('/api/v1/drafts', 'GET', null, a), [])
+    await send(draft + '?version=' + created.version, 'DELETE', null, undefined, 204)
+    report.personalDraft = { author: 200, otherUser: 404, publication: false }
+  }
   await access(false)
   await send(path, 'GET', null, a, 404)
   const bridge = await localRequest('/bridge/v1', { method: 'POST', body: {} })
@@ -83,7 +98,7 @@ try {
     report.tracker = { localAuth: true, board: true, qaRead: true, assignment: 'submitted', adapter: 'off' }
   })
   if (baseline && installed) {
-    assert.equal(report.services.sharilla.version.toLowerCase(), 'sharilla 0.5.0')
+    assert.equal(report.services.sharilla.version.toLowerCase(), versions.get(baseline))
     assert.equal(report.sharilla.httpBridge, 404)
     assert.equal(report.sharilla.httpDrafts, 404)
   } else process.exitCode = 2

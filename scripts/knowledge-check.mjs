@@ -6,8 +6,8 @@ import { arch, platform, release } from 'node:os'
 import { join, resolve } from 'node:path'
 
 const [potask, rc3, sharilla, output, baseline] = process.argv.slice(2)
-assert(potask && rc3 && sharilla && output && (!baseline || baseline === '--baseline-m05'),
-  'node scripts/knowledge-check.mjs POTASK RC3 SHARILLA NEW_DIR [--baseline-m05]')
+assert(potask && rc3 && sharilla && output && (!baseline || ['--baseline-m05', '--baseline-m06'].includes(baseline)),
+  'node scripts/knowledge-check.mjs POTASK RC3 SHARILLA NEW_DIR [--baseline-m05 | --baseline-m06]')
 const dir = resolve(output)
 assert(!existsSync(dir), 'Use a new report directory')
 mkdirSync(dir, { recursive: true })
@@ -57,7 +57,7 @@ if (!existsSync(potask)) {
   check('knowledge-agent', [], '')
   const native = join(dir, 'native.json')
   check('knowledge-native', [potask, sharilla, native, ...(baseline ? [baseline] : [])],
-    'POTASK SHARILLA NEW.json' + (baseline ? ' --baseline-m05' : ''))
+    'POTASK SHARILLA NEW.json' + (baseline ? ' ' + baseline : ''))
   if (existsSync(native)) {
     const result = JSON.parse(readFileSync(native, 'utf8'))
     assert.equal(result.a16, 'blocked')

@@ -1,6 +1,7 @@
 // Windows x64, Node 22+, Git, VS C++ with CMake. Run: node scripts/pilot.mjs
 // All services and credentials are temporary. Only the verified export survives.
 // Use --check for a fresh rehearsal without keeping or touching any exports.
+// Use --knowledge-check POTASK for the isolated M16 pilot on Smelter 1.3.1.
 // POTASK_PILOT_HANDSHAKE=1 uses target/pilot-next. After ready, read export,
 // verify B1 and create the sibling file approved. Wait for finished before
 // reading export again. Only the operator writes approved, never this script.
@@ -29,8 +30,11 @@ const smoke = join(repo,handshake ? 'target/pilot-'+runTag : 'target/pilot')
 const marker = name => join(smoke,name)
 const signal = name => writeFileSync(marker(name),new Date().toISOString()+'\n',{flag:'wx'})
 const destination = join(smoke, 'export')
-const check = process.argv[2] === '--check'
-assert.equal(process.argv.length,check ? 3 : 2,'Usage: node scripts/pilot.mjs [--check]')
+const knowledge = process.argv[2] === '--knowledge-check'
+const check = knowledge || process.argv[2] === '--check'
+assert.equal(process.argv.length,knowledge ? 4 : check ? 3 : 2,
+  'Usage: node scripts/pilot.mjs [--check | --knowledge-check POTASK]')
+if (knowledge) assert(statSync(resolve(process.argv[3])).isFile(), 'Expected a tracker binary')
 if (handshake) {
   assert(!check,'Do not combine a handshake with --check')
   for (const name of ['ready','approved','finished']) {
@@ -69,7 +73,7 @@ function run(exe, args, cwd=work, extra={}, quiet=false) {
     // Never echo initialization output, token values, or child environments.
     let code
     try { code = JSON.parse(result.stdout).error.code } catch {}
-    throw Error(basename(exe)+' '+args[0]+' failed: '+(code || (quiet ? result.status : result.stderr.slice(-800))))
+    throw Error(basename(exe)+' '+args[0]+' failed: '+(code || (quiet || knowledge ? result.status : result.stderr.slice(-800))))
   }
   return result.stdout.trim()
 }
@@ -78,6 +82,7 @@ async function start(exe, args, extra={}) {
   const c = spawn(exe, args, {cwd:work, env:{...env,...extra}, windowsHide:true, stdio:'ignore'})
   children.add(c)
   await once(c,'spawn')
+  return c
 }
 async function wait(fn, seconds=20) {
   const end = Date.now()+1000*seconds
@@ -129,8 +134,11 @@ const sources = [{kind:'git',url:client,branch:'main',path:'code'},
 const manifest = join(work,'game.json')
 
 async function setup() {
-  const archive = join(smelt,'releases/1.2.1/Smelter-1.2.1-windows-x64.zip')
-  assert.equal(sha(archive),'09d6be3cb50068ae06b1484bebbb0e06b5442acff0c21f16bd987fc87914aaba')
+  const version = knowledge ? '1.3.1' : '1.2.1'
+  const archive = join(smelt,'releases',version,'Smelter-'+version+'-windows-x64.zip')
+  assert.equal(sha(archive),knowledge
+    ? '70e2af8890504ee0accbfd55aa0d71ca7f8985c6112612c37d213b068adc0b09'
+    : '09d6be3cb50068ae06b1484bebbb0e06b5442acff0c21f16bd987fc87914aaba')
   run('tar',['-xf',archive,'-C',bin,'smelter.exe','smelter-agent.exe','smelter-game.exe'])
   const vswhere = join(process.env['ProgramFiles(x86)'],'Microsoft Visual Studio/Installer/vswhere.exe')
   cmake = process.env.CMAKE || run(vswhere,['-latest','-prerelease','-products','*','-find',
@@ -162,11 +170,12 @@ async function setup() {
   write(join(server,'projects.json'),{projects:[{name:'tide',file:'tide.yml'}]})
   write(join(server,'tide.yml'),{version:1,sources,jobs:{tide:{command:[game,manifest],
     artifacts:['scene.exe','game.jsonl','junit.xml','crash.dmp','screen.png'],timeout_secs:180}}})
-  await start(smelter,['--data-dir',server,'serve','--listen',ci],readEnv)
+  const serve = () => start(smelter,['--data-dir',server,'serve','--listen',ci],readEnv)
+  const ciProcess = await serve()
   await ready(()=>sm('list'))
   const ticket = join(work,'enroll.token')
   sm('token','--out',ticket)
-  await start(agent,['--server',ciURL,'--data-dir',join(work,'agent'),'--ca',join(server,'cert.pem'),
+  const ciAgent = await start(agent,['--server',ciURL,'--data-dir',join(work,'agent'),'--ca',join(server,'cert.pem'),
     '--token-file',ticket,'--label','tide'],readEnv)
   const crash = await address()
   crashURL = 'https://'+crash
@@ -176,6 +185,18 @@ async function setup() {
   sn('admin','projects','create','tide','Tide')
   for (const role of ['reader','publisher','agent']) {
     sn('admin','token','issue','tide',role,role,'--out',token(role),...role==='agent'?['--owner','qa']:[])
+  }
+  // Only for the disposable M16 installation. Rotate after all builds finish.
+  return async () => {
+    for (const child of [ciAgent, ciProcess]) {
+      const done = once(child, 'exit')
+      assert(child.kill())
+      await done
+      children.delete(child)
+    }
+    run(smelter, ['--data-dir', server, 'rotate-tokens', '--confirm'], work, {}, true)
+    await serve()
+    await ready(() => sm('list'))
   }
 }
 
@@ -242,7 +263,7 @@ async function build(name, mode='crash', cacheType='b'+phase) {
   const run = await wait(()=>{ const state=sm('status',id)
     return ['failed','lost','succeeded'].includes(state.status) && state },190)
   const expected = phase===1?'succeeded':'failed'
-  if (run.status!==expected || !existsSync(join(cache,'scene.exe'))) console.log(sm('logs',id).text?.slice(-1500))
+  if (!knowledge && (run.status!==expected || !existsSync(join(cache,'scene.exe')))) console.log(sm('logs',id).text?.slice(-1500))
   assert.equal(run.status,expected)
   const plan = sm('details',start.pipeline_id||start.id)
   const report = sm('--role','reader','game',id), artifacts = sm('artifacts',id)
@@ -288,6 +309,12 @@ async function build(name, mode='crash', cacheType='b'+phase) {
     sources:[{kind:'git',instance:'git',repository:'client',oid},
       {kind:'lode',instance:'source',depot:'game',branch:'main',revision}],
     lineage:'tide-main',sequence:revision}
+  if (knowledge) {
+    assert.equal(plan.project,'tide')
+    assert.equal(plan.pipeline_id,start.pipeline_id)
+    assert(plan.pipeline_id)
+    item.pipeline_id=plan.pipeline_id
+  }
   packages.push(item)
   return {item,exportDir,cache,plan}
 }
@@ -375,13 +402,13 @@ function exportData(visiblePackages=packages) {
   save('smelter','ci','tide',visiblePackages)
   save('shnir','crash','tide',events)
   publish('pilot',pilot)
+  if (knowledge) return
   if (check) return console.log('Pilot verification passed, discarding temporary work')
   if (!handshake) renameSync(out,destination)
   console.log('Verified export',destination)
 }
 
-try {
-  await setup()
+async function rehearsal() {
   const b0 = await build('B0')
   pilot.b0 = b0.item.id
   pilot.initial.push(await deliver(b0,true))
@@ -424,5 +451,26 @@ try {
   assert.deepEqual(sm('details',b0.plan.pipeline_id).plan.sources,b0.plan.plan.sources)
   assert.deepEqual(sm('details',b1.plan.pipeline_id).plan.sources,b1.plan.plan.sources)
   exportData()
+}
+
+try {
+  const rotatePilot = await setup()
+  if (knowledge) {
+    const { verifySmelter } = await import('../tests/knowledge-smelter.mjs')
+    const previous = await build('B0')
+    await deliver(previous,true)
+    revise(1)
+    const current = await build('B1')
+    exportData()
+    await verifySmelter(resolve(process.argv[3]), out, current.item, {
+      reader: (...args) => sm('--role','reader',...args),
+      lode: { origin: lodeKeys.LODE_SERVER, token: read(join(work,'reader.token')).trim(),
+        revoke: () => depot('admin','agent','disable','pilot-reader') },
+      shnir: { origin: crashURL, token: read(token('reader')).trim(), ca: read(join(data,'cert.pem')),
+        issue: events[0].issue_id, revoke: () => sn('admin','token','revoke','tide','reader') },
+      ci: { origin: ciURL, token: read(join(server,'reader.token')).trim(), ca: read(join(server,'cert.pem')),
+        revoke: rotatePilot },
+    })
+  } else await rehearsal()
 } finally { await finish() }
 if (handshake) signal('finished')
