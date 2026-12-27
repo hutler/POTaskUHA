@@ -45,9 +45,27 @@ const BUDGET: Duration = Duration::from_secs(2);
 const LIMIT: usize = 256 * 1024;
 const PARALLEL: usize = 16;
 
+// Files from M14/M15 did not include either field. Preserve their trust scope.
+fn version_one() -> u8 {
+    1
+}
+
+#[derive(Clone, Copy, Default, Deserialize, PartialEq)]
+#[serde(rename_all = "lowercase")]
+enum Mode {
+    Read,
+    Links,
+    #[default]
+    Drafts,
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Settings {
+    #[serde(default = "version_one")]
+    version: u8,
+    #[serde(default)]
+    mode: Mode,
     installation_id: String,
     peer_id: String,
     origin: String,
@@ -103,7 +121,8 @@ impl Transport {
             data => data.map_err(|_| invalid())?,
         };
         let mut settings: Settings = serde_json::from_slice(&snapshot).map_err(|_| invalid())?;
-        if !identifier(&settings.installation_id)
+        if settings.version != 1
+            || !identifier(&settings.installation_id)
             || !identifier(&settings.peer_id)
             || settings.installation_id == settings.peer_id
             || !identifier(&settings.epoch)
@@ -131,7 +150,7 @@ impl Transport {
         }
         // Consent is local to this exact trust configuration, even if an operator
         // accidentally reuses a peer alias or the configured epoch after replacement.
-        let scope = json!([
+        let mut scope = json!([
             settings.installation_id,
             settings.peer_id,
             settings.epoch,
@@ -141,6 +160,11 @@ impl Transport {
             format!("{:x}", Sha256::digest(cert.as_ref())),
             format!("{:x}", Sha256::digest(peer.as_ref()))
         ]);
+        scope = match settings.mode {
+            Mode::Read => json!(["read", scope]),
+            Mode::Links => json!(["links", scope]),
+            Mode::Drafts => scope,
+        };
         settings.epoch = format!("{:x}", Sha256::digest(scope.to_string()));
 
         let mut roots = RootCertStore::empty();
@@ -197,6 +221,12 @@ impl Transport {
     }
     pub(crate) fn space(&self, project: &str) -> Option<&str> {
         self.0.settings.projects.get(project).map(String::as_str)
+    }
+    pub(crate) fn links(&self) -> bool {
+        self.0.settings.mode != Mode::Read
+    }
+    pub(crate) fn drafts(&self) -> bool {
+        self.0.settings.mode == Mode::Drafts
     }
 
     pub(crate) fn active(&self) -> bool {
@@ -400,6 +430,43 @@ mod tests {
 
     fn load(root: &TempDir) -> Transport {
         Transport::load(root.path()).unwrap().unwrap()
+    }
+
+    #[test]
+    fn versioned_rollout_preserves_legacy_and_separates_consent() {
+        let (a, _b) = pair();
+        let legacy = load(&a);
+        let file = a.path().join("sharilla.json");
+        let mut cfg: Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+        let write = |v: &Value| fs::write(&file, v.to_string()).unwrap();
+        cfg["version"] = json!(1);
+        cfg["mode"] = json!("drafts");
+        write(&cfg);
+        let all = load(&a);
+        assert!(all.links() && all.drafts());
+        assert_eq!(legacy.epoch(), all.epoch());
+        cfg["mode"] = json!("links");
+        write(&cfg);
+        let links = load(&a);
+        assert!(links.links() && !links.drafts());
+        assert_ne!(all.epoch(), links.epoch());
+        cfg["mode"] = json!("read");
+        write(&cfg);
+        let read = load(&a);
+        assert!(!read.links() && !read.drafts());
+        assert_ne!(links.epoch(), read.epoch());
+        assert_ne!(all.epoch(), read.epoch());
+        for (k, v) in [
+            ("mode", json!("admin")),
+            ("mode", Value::Null),
+            ("version", json!(2)),
+            ("version", Value::Null),
+        ] {
+            let mut invalid = cfg.clone();
+            invalid[k] = v;
+            write(&invalid);
+            assert!(Transport::load(a.path()).is_err());
+        }
     }
 
     #[test]

@@ -94,6 +94,7 @@ fn sanitize(root: &Path) -> Result<()> {
         PRAGMA temp_store=MEMORY;
         BEGIN IMMEDIATE;
         DROP TRIGGER IF EXISTS knowledge_owner_revoked;
+        DROP TABLE IF EXISTS knowledge_state;
         DROP TABLE IF EXISTS knowledge_attempts;
         DROP TABLE IF EXISTS knowledge_bindings;
         DROP TABLE IF EXISTS knowledge_receipts;

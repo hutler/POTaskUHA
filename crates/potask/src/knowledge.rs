@@ -37,7 +37,7 @@ pub fn start(root: &Path, store: &Store) -> Result<Option<(Transport, Listener)>
     let Some(t) = Transport::load(root)? else {
         return Ok(None);
     };
-    store.knowledge_enable().map_err(storage)?;
+    store.knowledge_enable_for(t.epoch()).map_err(storage)?;
     let router = Router::new()
         .route("/bridge/v1", post(incoming))
         .with_state((t.clone(), store.clone()));
@@ -114,7 +114,17 @@ async fn incoming(
                 return Err(hidden());
             }
             if frame.op == "capabilities" {
-                return Ok(json!({"operations":TRACKER}));
+                let ops = TRACKER
+                    .iter()
+                    .copied()
+                    .filter(|op| *op != "knowledge.assignment_check" || t.drafts())
+                    .collect::<Vec<_>>();
+                return Ok(json!({"operations":ops}));
+            }
+            if (frame.op == "knowledge.assignment_check" && !t.drafts())
+                || (frame.op == "task.preview" && frame.data["intent"] == "manage" && !t.links())
+            {
+                return Err(hidden());
             }
             store
                 .knowledge_peer(&scope, &frame.op, &frame.data)
@@ -173,7 +183,7 @@ pub fn discover(
             .filter(|o| o.name.starts_with("knowledge."))
         {
             if entry.name != "knowledge.attest"
-                && (entry.name != "knowledge.handoff" || p["role"] != "viewer")
+                && (entry.name != "knowledge.handoff" || (t.links() && p["role"] != "viewer"))
             {
                 ops.push(json!(entry.name));
             }
@@ -461,6 +471,11 @@ pub async fn user(
 ) -> Result<Value> {
     validate_request(op, &input)?;
     let scope = trust(&t, input["project_id"].as_str().ok_or_else(hidden)?)?;
+    if (op == "knowledge.handoff" && !t.links())
+        || ((op == "knowledge.attest" || input.get("assignment_id").is_some()) && !t.drafts())
+    {
+        return Err(hidden());
+    }
     let authorize = || {
         let (db, scope, input, token) =
             (store.clone(), scope.clone(), input.clone(), token.clone());
@@ -494,9 +509,10 @@ pub async fn user(
     if authorize().await? != auth {
         return Err(hidden());
     }
-    let drafts = features["operations"]
-        .as_array()
-        .is_some_and(|ops| ops.contains(&json!("drafts")));
+    let drafts = t.drafts()
+        && features["operations"]
+            .as_array()
+            .is_some_and(|ops| ops.contains(&json!("drafts")));
     if input.get("assignment_id").is_some() && !drafts {
         return Err(hidden());
     }
@@ -536,5 +552,9 @@ pub async fn user(
     if authorize().await? != auth || !t.active() {
         return Err(hidden());
     }
-    public_result(method, t.web_origin(), &auth, &input, data)
+    let mut result = public_result(method, t.web_origin(), &auth, &input, data)?;
+    if method == "links.list" && !t.links() {
+        result["can_manage"] = json!(false);
+    }
+    Ok(result)
 }

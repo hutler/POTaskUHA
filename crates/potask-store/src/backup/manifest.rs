@@ -131,7 +131,7 @@ fn check_portable(db: &Connection) -> Result<()> {
         "SELECT EXISTS(SELECT 1 FROM sessions) OR EXISTS(SELECT 1 FROM invitations)
         OR EXISTS(SELECT 1 FROM users WHERE password_hash IS NOT NULL)
         OR EXISTS(SELECT 1 FROM page_secret) OR EXISTS(SELECT 1 FROM adapter_keys)
-        OR EXISTS(SELECT 1 FROM sqlite_schema WHERE name IN ('knowledge_bindings','knowledge_receipts','knowledge_attempts'))
+        OR EXISTS(SELECT 1 FROM sqlite_schema WHERE name IN ('knowledge_bindings','knowledge_receipts','knowledge_attempts','knowledge_state'))
         OR EXISTS(SELECT 1 FROM extension_plans)
         OR EXISTS(SELECT 1 FROM assignments WHERE status='running' OR lease_until IS NOT NULL)
         OR EXISTS(SELECT 1 FROM connections WHERE lease_until!=0)",
@@ -176,6 +176,14 @@ fn check_schema(db: &Connection) -> Result<()> {
             .exists([])?
         {
             reference.execute_batch(include_str!("../knowledge/attempts.sql"))?;
+            if db
+                .prepare(
+                    "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='knowledge_state'",
+                )?
+                .exists([])?
+            {
+                reference.execute_batch(include_str!("../knowledge/state.sql"))?;
+            }
         }
     }
     if definitions(db)? != definitions(&reference)? {

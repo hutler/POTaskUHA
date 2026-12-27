@@ -361,6 +361,7 @@ impl Store {
 
     fn knowledge_tx<T>(
         &self,
+        epoch: &str,
         write: bool,
         action: impl FnOnce(&Connection) -> Result<T>,
     ) -> Result<T> {
@@ -386,6 +387,12 @@ impl Store {
         } else {
             TransactionBehavior::Deferred
         })?;
+        if tx
+            .prepare("SELECT 1 FROM knowledge_state WHERE version!=1 OR epoch!=?")?
+            .exists([epoch])?
+        {
+            return Err(Error::missing());
+        }
         if write {
             tx.execute("DELETE FROM knowledge_bindings WHERE expires_at<=?1 OR pair_until<=?1 OR session IN (SELECT digest FROM sessions WHERE expires<=?1)",[now()])?;
             tx.execute(
@@ -400,11 +407,47 @@ impl Store {
 
     /// Install host-local state on opt-in, leaving the portable v6 schema unchanged.
     pub fn knowledge_enable(&self) -> Result<()> {
+        self.initialize_knowledge(None)
+    }
+
+    /// Bind local consent to the exact trust configuration in the same
+    /// transaction as revocation, including on upgrade from an unversioned host.
+    pub fn knowledge_enable_for(&self, epoch: &str) -> Result<()> {
+        if epoch.trim().is_empty() {
+            return Err(Error::invalid("Не задана эпоха доверия."));
+        }
+        self.initialize_knowledge(Some(epoch))
+    }
+
+    fn initialize_knowledge(&self, epoch: Option<&str>) -> Result<()> {
         let _guard = self.writer.lock().map_err(|_| Error::internal())?;
+        self.knowledge_enabled.store(false, Ordering::Release);
         let mut db = connect(&self.root, false)?;
         let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
         tx.execute_batch(include_str!("knowledge.sql"))?;
         tx.execute_batch(include_str!("knowledge/attempts.sql"))?;
+        tx.execute_batch(include_str!("knowledge/state.sql"))?;
+        let saved: Option<(i64, String)> = tx
+            .query_row("SELECT version,epoch FROM knowledge_state", [], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })
+            .optional()?;
+        if saved.as_ref().is_some_and(|(version, _)| *version != 1) {
+            return Err(Error::new(
+                "unsupported_version",
+                "Несовместимая версия сопряжения.",
+            ));
+        }
+        if let Some(epoch) = epoch
+            && saved.as_ref().is_none_or(|(_, current)| current != epoch)
+        {
+            // ON DELETE SET NULL also invalidates every old attempt.
+            tx.execute("DELETE FROM knowledge_bindings", [])?;
+            tx.execute(
+                "INSERT OR REPLACE INTO knowledge_state VALUES(1,1,?)",
+                [epoch],
+            )?;
+        }
         tx.commit()?;
         self.knowledge_enabled.store(true, Ordering::Release);
         Ok(())
@@ -431,7 +474,7 @@ impl Store {
                 | "knowledge.handoff"
                 | "knowledge.attest"
         );
-        self.knowledge_tx(write, |db| {
+        self.knowledge_tx(&trust.epoch, write, |db| {
             let actor = account::authenticate(db, token, &trust.project_id)?;
             let consent = Consent {
                 db,
@@ -459,7 +502,7 @@ impl Store {
         let scope = trust.scope()?;
         let write = matches!(op, "pair.approve" | "pair.revoke")
             || (op == "knowledge.assignment_check" && input["mode"] == "prepare");
-        self.knowledge_tx(write, |db| peer(db, trust, &scope, op, input))
+        self.knowledge_tx(&trust.epoch, write, |db| peer(db, trust, &scope, op, input))
             .map_err(|e| match e.code.as_str() {
                 "busy" | "internal" | "recovery_pending" => e,
                 _ => Error::missing(),

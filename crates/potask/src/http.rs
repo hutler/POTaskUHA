@@ -230,7 +230,7 @@ async fn execute(server: Server, req: Request, id: &str) -> Result<Response> {
             && !server
                 .knowledge
                 .as_ref()
-                .is_some_and(|t| t.active() && t.space(&project).is_some())
+                .is_some_and(|t| t.active() && t.drafts() && t.space(&project).is_some())
             && let Some(ops) = answer.0["operations"].as_array_mut()
         {
             ops.retain(|name| name != "knowledge.attest");

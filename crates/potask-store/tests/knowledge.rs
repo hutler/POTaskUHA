@@ -360,6 +360,43 @@ fn expired_or_closed_sessions_cannot_finish_pairing() {
 }
 
 #[test]
+fn migration_and_certificate_rollback_cannot_restore_old_grants() {
+    let f = Fixture::new();
+    // A pre-M16 installation can contain several old grants, but no record
+    // of the last trusted configuration. Re-pair once on first upgrade.
+    let epoch = &f.trust.epoch;
+    let legacy = f.pair(&f.owner);
+    f.db().execute_batch("DROP TABLE knowledge_state").unwrap();
+    let work = tempfile::tempdir().unwrap();
+    backup::create(f.dir.path(), &work.path().join("legacy")).unwrap();
+    f.store.knowledge_enable_for(epoch).unwrap();
+    assert!(f.peer("task.preview", &legacy).is_err());
+    let current = f.pair(&f.owner);
+    f.store.knowledge_enable_for(epoch).unwrap();
+    f.peer("task.preview", &current).unwrap();
+    f.store.knowledge_enable_for("rotated").unwrap();
+    assert!(
+        f.user(
+            &f.owner,
+            "knowledge.start",
+            json!({"idempotency_key":key()})
+        )
+        .is_err()
+    );
+    f.store.knowledge_enable_for(epoch).unwrap();
+    assert!(f.peer("task.preview", &current).is_err());
+    let latest = f.pair(&f.owner);
+    f.db()
+        .execute("UPDATE knowledge_state SET version=99", [])
+        .unwrap();
+    assert_eq!(
+        f.store.knowledge_enable_for(epoch).unwrap_err().code,
+        "unsupported_version"
+    );
+    assert!(f.peer("task.preview", &latest).is_err());
+}
+
+#[test]
 fn consent_is_local_and_never_appears_in_portable_snapshots() {
     let f = Fixture::new();
     let agent = f.owner(
