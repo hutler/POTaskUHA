@@ -5,6 +5,13 @@ on:
     branches: [main]
     paths:
       - .github/workflows/knowledge-native.yml
+      - crates/potask-store/src/backup.rs
+      - crates/potask-store/src/checkpoint.rs
+      - crates/potask-store/src/knowledge*.rs
+      - crates/potask-store/src/knowledge/**
+      - crates/potask-store/src/lib.rs
+      - crates/potask/src/knowledge*.rs
+      - crates/potask/src/local.rs
       - scripts/knowledge-check.mjs
       - tests/knowledge-native.mjs
       - tests/knowledge-recovery.mjs
