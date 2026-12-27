@@ -62,8 +62,8 @@ cargo build --locked --workspace
 | [Контракты v1](docs/PROTOCOL.md) | HTTP, CLI, MCP, события, сверка сборок и перенос из Jira |
 | [Работа с агентами](docs/AGENTS-AI.md) | Поручения, предложения, установка, сопровождение и SDK |
 | [Интеграция с SHARillA](docs/SHARILLA.md) | [Локальная сверка M13](docs/ACCEPTANCE-M13.md) и [адаптер трекера M14](docs/KNOWLEDGE.md). На Windows проверено создание связей из задачи и из статьи |
-| [Правка по поручению M15](docs/KNOWLEDGE-ASSIGNMENTS.md) | [Пример SDK](docs/KNOWLEDGE-AGENT.md), проверка аренды и независимые решения по правке и комментарию. Для L2 на Windows проверена SHARillA `65c3c3b` |
-| [Эксплуатация M16](docs/KNOWLEDGE-OPERATIONS.md) | Включение, восстановление, [нагрузочная проверка](docs/KNOWLEDGE-LOAD.md) и [протокол испытаний](docs/ACCEPTANCE-M16.md). Мост и правки L2 проверены на Windows и Ubuntu. Общий допуск A16 ожидает проверки Smelter |
+| [Правка по поручению M15](docs/KNOWLEDGE-ASSIGNMENTS.md) | [Пример SDK](docs/KNOWLEDGE-AGENT.md), проверка аренды и независимые решения по правке и комментарию. Для L2 проверена SHARillA `dee02f4` |
+| [Эксплуатация M16](docs/KNOWLEDGE-OPERATIONS.md) | Включение, восстановление, [нагрузочная проверка](docs/KNOWLEDGE-LOAD.md) и [протокол испытаний](docs/ACCEPTANCE-M16.md). Пилот Tide прошёл A16 на Windows и Ubuntu с реальной сборкой Smelter и проверкой прав через PSina |
 
 План с номерами задач доступен в репозитории. Рабочая очередь Beads хранится отдельно. В среде разработки с подключённой базой её можно открыть через `bd ready --type task` и `bd show <id>`.
 

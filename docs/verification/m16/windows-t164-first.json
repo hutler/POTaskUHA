@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "scenario": "T164",
+  "os": "10.0.26300",
+  "system": "win32",
+  "arch": "x64",
+  "node": "v26.13.1",
+  "started": "2026-12-27T21:35:57.079Z",
+  "tracker": {
+    "commit": "4960e60724093fc4eb813f4face0004a815f4544",
+    "sha256": "895e7ef0eb2024bbf2e9dbe9c58b14bc0e2c3a0081689e942ece268e4ab11b33"
+  },
+  "sharilla": {
+    "commit": "dee02f471b2b2f579469b44517f0b2ee59963760",
+    "sha256": "c56eec2aae8c340960d301bc80e8c8090daa02a92d31ec5ceecc455723251cf9"
+  },
+  "smelter": {
+    "commit": "c8a6a19953ed00a69a4589c05149e1f7e7105fab",
+    "sha256": "75a27eeb1f7f20b762a0301db63948fa6fc876480321cd3c663c684503558184"
+  },
+  "psina": {
+    "commit": "6d813f77055237942dd6a4f6346d32f5f1a4780e",
+    "sha256": "3055cb4e03219dc1ba7a03312b7b76a02582137ed2f3f4b2ea9e90be64898d75"
+  },
+  "command": "node --test --test-name-pattern=^T164 web/tests/potask.test.mjs",
+  "reference": {
+    "instance_id": "ci",
+    "project": "tide",
+    "pipeline_id": "1b4669c6-e04c-4900-9cfd-050c7f1412a1",
+    "run_id": "5b0db779-cfd7-4d97-a750-7d995547ad99",
+    "attempt_id": "8292960a-8e20-482c-94f4-d1d183349b3e",
+    "path": "Tide.zip",
+    "sha256": "0f9353eea9e88ccf4f877a2556997dcc3d5713a8a6bb9db96df009987f9fdc3d"
+  },
+  "git": "faa302f8e6c0312748f1625a59f292e2eca259b3",
+  "finished": "2026-12-27T21:36:48.035Z",
+  "cleanup": false,
+  "passed": 1,
+  "failure": 0,
+  "skipped": 0
+}

@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "started": "2026-12-27T21:37:05.809Z",
+  "system": "linux",
+  "os": "7.0.0-1024-azure",
+  "arch": "x64",
+  "node": "v24.24.0",
+  "potask": {
+    "version": "potask 1.0.0-rc.3",
+    "sha256": "24d52f50d273e67d2e823a448824827854192a72dd03d16e3055dc1854ef66d0"
+  },
+  "sharilla": {
+    "version": "sharilla 0.8.0",
+    "sha256": "18927357c3652522dd8be6322b3c427b48cf5200a82eee10c5761ef7d9260a11"
+  },
+  "protocol": 1,
+  "mode": "drafts",
+  "psina": false,
+  "browser": false,
+  "checks": {
+    "pairs": 3,
+    "interrupted": {
+      "manual": false,
+      "prepared": true,
+      "submitted": false,
+      "bridgeStopped": true,
+      "localWriteRetained": true,
+      "oldSubmit": 401,
+      "review": 404,
+      "revisions": 1,
+      "generation": 1,
+      "restoredGeneration": 2,
+      "restoredStatus": "queued"
+    }
+  },
+  "passed": true,
+  "cleanup": true,
+  "finished": "2026-12-27T21:37:09.286Z"
+}

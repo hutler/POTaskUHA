@@ -13,8 +13,9 @@
 | [SHARillA 0.6.0](https://github.com/hutler/SHARillA/blob/09de2b7/docs/API.md) | Автор может сохранить личный черновик. У другого пользователя он скрыт | Личная копия не связана с поручением POTaskUHA. Нет проверки исполнителя и моста v1 |
 | SHARillA 0.8.0, `6d593dc` | [T147 на Windows](verification/m16/windows-t147.json) с реальным мостом v1, двумя парами пользователей, ссылками и отзывом | Одна пара проект–пространство, локальные порты, без L2. [A14 и A15](SHARILLA-PLAN.md) остаются отдельными проверками |
 | SHARillA 0.8.0, `afa5151` и `0c78ed8` | [Тест T155](verification/m16/windows-t155.json) и [проверка A14](verification/m16/windows-a14.json) с реальными службами на Windows | Для L2 не используйте эти промежуточные версии. При быстром выключении и включении могла завершиться старая выдача прав |
-| SHARillA 0.8.0, `65c3c3b` | [Повтор A14, T155 и отключения L2](verification/m16/windows-l2-stop.json), [проверки трекера](verification/m16/windows-pair-l2.json) на Windows | Совместный допуск A16 не получен. См. [протокол M16](ACCEPTANCE-M16.md) |
+| SHARillA 0.8.0, `65c3c3b` | [Повтор A14, T155 и отключения L2](verification/m16/windows-l2-stop.json), [проверки трекера](verification/m16/windows-pair-l2.json) на Windows | Промежуточная версия без проверки Smelter при решении |
 | SHARillA 0.8.0, `ce18f53` | [Windows и Ubuntu](https://github.com/hutler/POTaskUHA/actions/runs/52173703868) с POTaskUHA `4960e60`, Chrome, мостом v1 и правками L2 | Без PSina и подтверждения внешней сборки |
+| SHARillA 0.8.0, `dee02f4` | [A16 на Windows и Ubuntu](ACCEPTANCE-M16.md), мост v1, правки L2, остановка и восстановление, Smelter 1.4.1 с PSina | Только проверенные сочетания версий. Для чтения Smelter нужен отдельный проверяющий процесс |
 
 Для M05 и M06 выполните автономную проверку в конце инструкции. Следующие шаги включения предназначены для среды, где оператор SHARillA уже предоставил отдельный совместимый мост. Не назначайте обычный HTTP-порт базы знаний адресом моста.
 
@@ -103,7 +104,7 @@ node tests/knowledge-pair.mjs target/debug/potask ../SHARillA/target/debug/shari
 
 ## Поручение и два решения
 
-Для проверки L2 на отдельном стенде с SHARillA `ce18f53` укажите `"l2": true` в её `bridge.json`, а в `sharilla.json` трекера выберите `"mode": "drafts"`. После перезапуска заново подтвердите пары. Для автоматической проверки передайте `--l2` в [сценарий T147](#t147--первая-проверка-двух-серверов) или включите параметр `l2` в GitHub Actions. Запуск создаёт отдельные установки и сам настраивает режимы.
+Для проверки L2 на отдельном стенде с SHARillA `dee02f4` укажите `"l2": true` в её `bridge.json`, а в `sharilla.json` трекера выберите `"mode": "drafts"`. После перезапуска заново подтвердите пары. Для автоматической проверки передайте `--l2` в [сценарий T147](#t147--первая-проверка-двух-серверов) или включите параметр `l2` в GitHub Actions. Запуск создаёт отдельные установки и сам настраивает режимы.
 
 ```sh
 node tests/knowledge-pair.mjs target/debug/potask ../SHARillA/target/debug/sharilla target/decisions.json --browser --l2
@@ -176,6 +177,25 @@ node scripts/knowledge-check.mjs ./target/debug/potask ../RC3/target/debug/potas
 Вариант `--baseline-m06` проверяет известную границу M06, изоляцию личных черновиков и автономность трекера. Для M05 замените путь и флаг на `--baseline-m05`. Результат 0 подтверждает эти проверки. В `native.json` у A14, A15 и A16 остаётся `blocked`. Без флага сценарий возвращает 2, если совместная работа не доказана. Отсутствие нужного бинарника также даёт 2. Ошибка проверки даёт 1. В `checks.json` записаны команды, статусы и время отзыва доступа, скрытия адаптера и закрытия порта в миллисекундах.
 
 Для проверки кэша Chrome без перехвата запросов выполните `node tests/knowledge.mjs POTASK --browser-cache`. Замените `POTASK` на путь к текущему бинарнику. Для проверки пользовательской панели выполните `node tests/ux-knowledge.mjs`. Обе команды требуют установленного Chrome и зависимостей web. Нагрузку измеряют [отдельным профилем F16](KNOWLEDGE-LOAD.md).
+
+## Проверка правки по сборке Smelter
+
+Для A16.4 на Windows нужны четыре отдельные копии из [протокола](ACCEPTANCE-M16.md#164--принятие-правки-по-сборке-smelter). Используйте POTaskUHA `4960e60`, SHARillA `dee02f4`, PSina `6d813f7` и Smelter `c8a6a19`. Для Ubuntu в протоколе указаны свои ревизии. Исходники SHARillA с этим сценарием должны содержать `docs/T164.md`, `sdk/js/smelter.mjs` и `web/tests/smelter-check.mjs`. По одному номеру версии 0.8.0 определить совместимость нельзя.
+
+Понадобятся Git, Rust stable, Node.js 24 или 26, Chrome, CMake и компилятор C++17. В чистых копиях трекера, SHARillA и Smelter выполните `npm ci --prefix web --ignore-scripts` и `npm run build --prefix web`, затем `cargo build --locked --workspace`. В PSina выполните `npm ci --ignore-scripts` и `cargo build --locked --bin psina --example lab-cert`. У каждой копии свой `target/debug`. Не переносите БД PSina между ревизиями.
+
+Из корня SHARillA в PowerShell 7 укажите абсолютные пути к трём соседним копиям. Подставьте свои имена каталогов.
+
+```powershell
+$env:POTASK_LAB = (Resolve-Path ../POTaskUHA).Path
+$env:PSINA_LAB = (Resolve-Path ../PSina).Path
+$env:SMELTER_LAB = (Resolve-Path ../smelt).Path
+node --test --test-name-pattern='^T164' web/tests/potask.test.mjs
+```
+
+В Linux задайте эти же пути через `export` и выполните ту же команду Node.js. Убедитесь, что выполнен именно T164, пройден один тест, нет ошибок и пропусков. Без `SMELTER_LAB` тест может не зарегистрироваться. В журнале достаточно счётчиков, версий и отпечатков.
+
+Тест сам создаёт локальный читатель, временную БД и личные сеансы для двух участников. Ожидается одна новая ревизия r3 из r2 даже при повторном подтверждении. Проверьте отказ при смене попытки и отзыве прав на канал, а также отсутствие текста и хеша после отзыва. Не выдавайте агенту ключ администратора. Для интеграции вне стенда сначала настройте отдельное подтверждение прав на канал и задачу по инструкции `docs/T164.md` из проверенной копии SHARillA.
 
 ## Независимая сверка Smelter, Lode и Shnir на Windows
 

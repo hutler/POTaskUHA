@@ -1,0 +1,99 @@
+{
+  "schema": 1,
+  "started": "2026-12-27T21:36:47.954Z",
+  "system": "linux",
+  "os": "7.0.0-1024-azure",
+  "arch": "x64",
+  "node": "v24.24.0",
+  "potask": {
+    "version": "potask 1.0.0-rc.3",
+    "sha256": "24d52f50d273e67d2e823a448824827854192a72dd03d16e3055dc1854ef66d0"
+  },
+  "sharilla": {
+    "version": "sharilla 0.8.0",
+    "sha256": "18927357c3652522dd8be6322b3c427b48cf5200a82eee10c5761ef7d9260a11"
+  },
+  "protocol": 1,
+  "mode": "drafts",
+  "psina": false,
+  "browser": {
+    "chrome": "159.0.8154.58",
+    "widths": [
+      390,
+      1440
+    ],
+    "pinned": 1,
+    "collapsedRequests": 0,
+    "cacheIsolated": true
+  },
+  "checks": {
+    "pairs": 3,
+    "liveAfterRename": 2,
+    "pinned": {
+      "current": 2,
+      "opened": 1
+    },
+    "foreignDenied": true,
+    "pageRevoked": true,
+    "unlinkReplay": true,
+    "revokedBothDirections": true,
+    "isolation": true,
+    "decisions": {
+      "cases": [
+        {
+          "first": "comment",
+          "published": true,
+          "commented": true,
+          "revision": 2
+        },
+        {
+          "first": "document",
+          "published": true,
+          "commented": true,
+          "revision": 2
+        },
+        {
+          "first": "comment",
+          "published": true,
+          "commented": false,
+          "revision": 2
+        },
+        {
+          "first": "document",
+          "published": false,
+          "commented": true,
+          "revision": 1
+        }
+      ],
+      "stale": [
+        {
+          "changed": "task",
+          "status": 404,
+          "revision": 1
+        },
+        {
+          "changed": "link",
+          "status": 404,
+          "revision": 1
+        }
+      ],
+      "races": 6
+    },
+    "restarted": {
+      "links": 1,
+      "revisions": 2,
+      "comments": 2
+    },
+    "restore": {
+      "oldSession": 401,
+      "oldBinding": 404,
+      "freshConsent": true,
+      "comments": 2
+    },
+    "archivedDenied": true,
+    "sameKeyOtherInstallation": true
+  },
+  "passed": true,
+  "cleanup": true,
+  "finished": "2026-12-27T21:37:05.717Z"
+}
