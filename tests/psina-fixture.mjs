@@ -63,7 +63,7 @@ export async function fixture({lab,db,connect,host,peerName,check=()=>{},tls=nam
     await site.setMode('pilot')
     await api('/whoami',token,null,true)
     await api('/auth/login',null,user,true)
-    return {api,user,admin,base,team_id,other,owner,origin,server,site,team,spki}
+    return {api,user,admin,base,team_id,other,owner,origin,server,site,team,spki,dataDir}
   } catch (error) {
     await server.close()
     throw error

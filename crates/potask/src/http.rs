@@ -413,6 +413,17 @@ async fn events(server: Server, token: String, mut payload: Value) -> Result<Res
 }
 
 async fn handle(State(store): State<Server>, req: Request) -> Response {
+    // A mode change revokes old local sessions. Clear only a rejected
+    // same-origin browser credential before offering a different sign-in.
+    let local_probe = store.psina.is_some()
+        && req.method() == "GET"
+        && req.uri().path() == "/api/v1/whoami"
+        && !req.headers().contains_key(AUTHORIZATION)
+        && get(req.headers(), "sec-fetch-site") == Some("same-origin")
+        && req.headers().get_all(COOKIE).iter().any(|v| {
+            v.to_str()
+                .is_ok_and(|s| s.split(';').any(|c| c.trim().starts_with("__Host-potask=")))
+        });
     let id = get(req.headers(), "x-request-id")
         .and_then(|v| Uuid::parse_str(v).ok())
         .unwrap_or_else(Uuid::new_v4)
@@ -425,6 +436,14 @@ async fn handle(State(store): State<Server>, req: Request) -> Response {
         )
             .into_response(),
     };
+    if local_probe && response.status() == StatusCode::UNAUTHORIZED {
+        response.headers_mut().append(
+            SET_COOKIE,
+            HeaderValue::from_static(
+                "__Host-potask=; Max-Age=0; Secure; HttpOnly; SameSite=Strict; Path=/",
+            ),
+        );
+    }
     let headers = response.headers_mut();
     headers.insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
     headers.insert(REFERRER_POLICY, HeaderValue::from_static("no-referrer"));

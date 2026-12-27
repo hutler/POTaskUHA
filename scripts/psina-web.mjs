@@ -156,6 +156,7 @@ export async function launchManaged({ binary, dataDir, origin, onDenied = () => 
   }
   return {
     close,
+    exited,
     attach(site, adapter) {
       requireAccess(!closed && !web)
       web = browserSession(origin, site, adapter)

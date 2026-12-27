@@ -64,7 +64,9 @@ async function run({ lab, db, artists, connect }) {
     }
     check('missing assignment')
     const p=await profile(artists.a)
+    await p.context().addCookies([{url:origin+'/',name:'__Host-potask',value:'expired',secure:true,httpOnly:true,sameSite:'Strict'}])
     await signIn(p,false)
+    assert(!(await p.context().cookies(origin)).some(c=>c.name==='__Host-potask'))
     await site.grant(team)
     check('local ACL despite issuer grant')
     const coordinator=await api('/auth/login',null,admin)
