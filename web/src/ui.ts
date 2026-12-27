@@ -69,6 +69,10 @@ async function actionFor(button: HTMLElement) {
   if (action !== 'menu') app.classList.remove('open')
   if (!panel.open) returnFocus = button
   switch (action) {
+    case 'psinaStart':
+      return psinaStart()
+    case 'psinaEnd':
+      return psinaEnd()
     case 'signin':
       return showAuth()
     case 'activate':

@@ -254,11 +254,12 @@ async fn start_with(
         crate::knowledge::disable(&store);
     }
     let transport = adapter.as_ref().map(|(transport, _)| transport.clone());
+    let psina = crate::psina::Supervisor::connect(&store, addr)?;
     eprintln!("POTaskUHA {} https://{addr}", env!("CARGO_PKG_VERSION"));
     axum_server::from_tcp_rustls(listener, config)
         .map_err(|_| internal())?
         .handle(handle)
-        .serve(crate::http::router(store, transport).into_make_service())
+        .serve(crate::http::router(store, transport, psina).into_make_service())
         .await
         .map_err(|_| internal())?;
     Ok(json!({"status":"stopped"}))

@@ -21,13 +21,19 @@ use uuid::Uuid;
 #[derive(Clone)]
 struct Server {
     store: Store,
+    psina: Option<crate::psina::Supervisor>,
     knowledge: Option<crate::knowledge_transport::Transport>,
     changes: watch::Sender<()>,
 }
 
-pub fn router(store: Store, knowledge: Option<crate::knowledge_transport::Transport>) -> Router {
+pub fn router(
+    store: Store,
+    knowledge: Option<crate::knowledge_transport::Transport>,
+    psina: Option<crate::psina::Supervisor>,
+) -> Router {
     let server = Server {
         store,
+        psina,
         knowledge,
         changes: watch::channel(()).0,
     };
@@ -81,6 +87,11 @@ fn session(h: &HeaderMap, authority: Option<&str>, op: &Operation) -> Result<(St
 async fn execute(server: Server, req: Request, id: &str) -> Result<Response> {
     let (parts, body) = req.into_parts();
     let path = parts.uri.path();
+    if let Some(psina) = &server.psina
+        && (path.starts_with("/psina/") || matches!(path, "/callback" | "/backchannel"))
+    {
+        return psina.handle(parts, body).await;
+    }
     if parts.method == "GET" {
         if path == "/health" {
             return Ok(
@@ -89,7 +100,18 @@ async fn execute(server: Server, req: Request, id: &str) -> Result<Response> {
         }
         if path == "/" {
             return Ok(axum::response::Html(
-                assets::INDEX.replace("@VERSION@", env!("CARGO_PKG_VERSION")),
+                assets::INDEX
+                    .replace("@VERSION@", env!("CARGO_PKG_VERSION"))
+                    .replace(
+                        "@PSINA@",
+                        if server.psina.is_none() {
+                            "off"
+                        } else if crate::psina::managed(&parts.headers) {
+                            "managed"
+                        } else {
+                            "on"
+                        },
+                    ),
             )
             .into_response());
         }
@@ -101,6 +123,9 @@ async fn execute(server: Server, req: Request, id: &str) -> Result<Response> {
         if let Some((ty, s)) = asset {
             return Ok(([(CONTENT_TYPE, ty)], s).into_response());
         }
+    }
+    if server.psina.is_some() && crate::psina::managed(&parts.headers) {
+        return Err(Fault::new("forbidden", "Сначала завершите сеанс PSina"));
     }
     let (op, mut input) = route(parts.method.as_str(), path)
         .ok_or_else(|| Fault::new("not_found", "Операция не найдена"))?;
@@ -402,6 +427,7 @@ async fn handle(State(store): State<Server>, req: Request) -> Response {
     };
     let headers = response.headers_mut();
     headers.insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    headers.insert(REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
     headers.insert(X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
     headers.insert(CONTENT_SECURITY_POLICY,HeaderValue::from_static("default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"));
     response
