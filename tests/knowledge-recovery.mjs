@@ -41,18 +41,21 @@ function upgrade(installed) {
   copyFileSync(current, binary)
   const manifest = join(dir, 'manifest.json')
   const { version, sha256 } = report.current
+  const schema = 7
   writeFileSync(manifest, JSON.stringify({
     version, format: 1, arch: process.arch === 'x64' ? 'x86_64' : 'aarch64',
     os: process.platform === 'win32' ? 'windows' : process.platform,
-    schema: 6, min_schema: 1, binary: { name: exe, sha256 }, files: { [exe]: sha256 },
+    schema, min_schema: 1, binary: { name: exe, sha256 }, files: { [exe]: sha256 },
   }))
   const update = (action, input) => JSON.parse(run(binary, [
     '--json', ...local(), '--input', '-', 'update', action,
   ], input)).data
   const plan = update('plan', { installed, manifest_sha256: sha(manifest) })
   assert.equal(plan.plan.details.from_sha256, report.rc3.sha256)
+  assert.equal(plan.plan.details.to_schema, schema)
   const result = update('apply', approve(plan))
   assert.equal(result.status, 'updated')
+  assert.equal(result.schema, schema)
   assert.equal(sha(installed), sha256)
   assert.equal(sha(join(result.backup, exe)), report.rc3.sha256)
   report.upgrade = 'verified'
@@ -191,6 +194,23 @@ async function attempt({ base, owner }, task, binding, rpc) {
   return review
 }
 
+async function activateRestored(restored, applied, { base, owner }, check) {
+  const trust = { cert_pem_sha256: applied.cert_pem_sha256 }
+  await startServer(restored)
+  await get('/whoami', owner, { fail: true, status: 401 })
+  const code = readFileSync(join(restored, 'activation.txt'), 'utf8').trim()
+  guardSecret(code)
+  const password = randomUUID()
+  guardSecret(password)
+  const fresh = await post('/auth/activate', null, { username: applied.owner, password, code })
+  guardSecret(fresh.token)
+  await check(fresh.token)
+  await post(base + '/tasks', fresh.token, { title: 'Forbidden' }, { fail: 'recovery_pending' })
+  await stop()
+  assert.equal(command('recovery resume', trust, restored).paused, false)
+  return fresh
+}
+
 async function drill(f, installed) {
   sandbox = temp
   const { p, base, owner } = f
@@ -202,8 +222,30 @@ async function drill(f, installed) {
   if (report.rc3) {
     stage = 'update'
     upgrade(installed)
+    stage = 'restore-rc3'
+    // Backups require the matching schema. Restore with RC3 in isolation,
+    // then let the installed build migrate the restored store on first open.
+    const dir = join(temp, 'restored-rc3')
+    const source = { backup: before.backup }
+    command('backup verify', source, root, undefined, 'unsupported_version')
+    const legacy = (args, input) => JSON.parse(run(rc3, [
+      '--json', ...local(dir), '--input', '-', ...args,
+    ], input)).data
+    const verified = legacy(['backup', 'verify'], source)
+    assert.equal(verified.schema, 6)
+    assert.equal(verified.checksum, before.checksum)
+    const plan = legacy(['restore', 'plan'], source)
+    const applied = legacy(['restore', 'apply'], approve(plan))
+    assert(applied.paused)
+    await activateRestored(dir, applied, f, check)
+    const migrated = join(temp, 'migrated')
+    const created = command('backup create', {}, dir, migrated)
+    assert.equal(created.schema, 7)
+    assert.equal(command('backup verify', { backup: migrated }, dir).checksum, created.checksum)
+    report.rc3Restore = 'verified'
+  } else {
+    assert.equal(command('backup verify', { backup: before.backup }).checksum, before.checksum)
   }
-  assert.equal(command('backup verify', { backup: before.backup }).checksum, before.checksum)
   await startServer()
   await check(owner)
   const task = await post(base + '/tasks', owner, { title: 'M16' })
@@ -272,7 +314,7 @@ async function drill(f, installed) {
   await startServer()
   await get(pairing, owner, { fail: 'not_found' })
   await check(owner)
-  const local = await post(base + '/tasks', owner, { title: 'Local edits after snapshot' })
+  const localTask = await post(base + '/tasks', owner, { title: 'Local edits after snapshot' })
   await stop()
   configure(root, config, tracker, peer)
   await startServer()
@@ -280,7 +322,7 @@ async function drill(f, installed) {
   await rpc('pair.inspect', { pairing_code: pending.pairing_code }, 'unavailable')
   assert.equal((await get(pairing, f.editor.token)).state, 'unpaired')
   assert.equal((await rpc('task.preview', currentPreview)).task_id, task.id)
-  assert.equal((await get(base + '/tasks/' + local.id, owner)).title, local.title)
+  assert.equal((await get(base + '/tasks/' + localTask.id, owner)).title, localTask.title)
   await check(owner)
   await stop()
   report.rollback = 'adapter off, local edits retained, old attempt refused'
@@ -294,18 +336,7 @@ async function drill(f, installed) {
   assert(!existsSync(join(restored, 'sharilla.json')))
   const trust = { cert_pem_sha256: applied.cert_pem_sha256 }
   command('recovery resume', trust, restored, undefined, 'recovery_pending')
-  await startServer(restored)
-  await get('/whoami', owner, { fail: true, status: 401 })
-  const code = readFileSync(join(restored, 'activation.txt'), 'utf8').trim()
-  guardSecret(code)
-  const password = randomUUID()
-  guardSecret(password)
-  const fresh = await post('/auth/activate', null, { username: applied.owner, password, code })
-  guardSecret(fresh.token)
-  await check(fresh.token)
-  await post(base + '/tasks', fresh.token, { title: 'Forbidden' }, { fail: 'recovery_pending' })
-  await stop()
-  assert.equal(command('recovery resume', trust, restored).paused, false)
+  const fresh = await activateRestored(restored, applied, f, check)
   stage = 'restore-resumed'
   configure(restored, { ...config, epoch: 'second' }, tracker, peer)
   await startServer(restored)
@@ -323,7 +354,7 @@ async function drill(f, installed) {
   // The drill never overwrites the live installation with an older snapshot.
   await startServer()
   await check(owner)
-  assert.equal((await get(base + '/tasks/' + local.id, owner)).title, local.title)
+  assert.equal((await get(base + '/tasks/' + localTask.id, owner)).title, localTask.title)
   report.recovery = 'isolated restore, activation, new epoch and pairing verified'
   report.retained = ['task', 'history', 'comment', 'assignment result', 'attachment bytes']
   stage = 'cleanup'
